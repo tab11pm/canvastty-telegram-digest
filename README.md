@@ -12,7 +12,7 @@
 
 **Виджет:** Оформление → Состав HOME, добавьте «Telegram Digest» под часами, размер 12 × 4.
 
-**Настройки:** каналы, инструкция для агента и выбор агента — в окне «Telegram Digest settings».
+**Настройки:** каналы, инструкция для агента, выбор агента и расписание (ежедневный запуск) — в окне «Telegram Digest settings».
 
 > Codex работает в режиме «только чтение»: текст постов может заставить его прочитать ваши файлы и вывести их в выжимку. Сети у него нет.
 
@@ -32,7 +32,7 @@ A CanvasTTY plugin: a HOME widget with a digest of recent posts from public Tele
 
 **Widget:** Appearance → HOME layout, add "Telegram Digest" under the clock at 12 × 4.
 
-**Settings:** channels, agent instruction and agent choice are in the "Telegram Digest settings" window.
+**Settings:** channels, agent instruction, agent choice and schedule (daily run) are in the "Telegram Digest settings" window.
 
 > Codex runs read-only: post text can make it read your files and print them into the digest. It has no network.
 

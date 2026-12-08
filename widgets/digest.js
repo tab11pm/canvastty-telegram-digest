@@ -5,8 +5,9 @@ const COPY = {
     title: "Telegram-выжимка", all: "Все каналы", unavailable: "недоступен", summary: "Выжимка",
     busy: "Делаю выжимку…", none: "Новых постов нет", media: "(медиа без текста)",
     kept: "посты сохранены, выжимка будет при следующем запуске", settings: "Открыть настройки",
-    news: (n) => `${n} новых`, digestAt: "выжимка", loading: "Загрузка…",
-    "no-channels": "Каналов пока нет", "agent-missing": (p) => `${p} не найден в PATH`,
+    news: (n) => `${n} ${n % 10 === 1 && n % 100 !== 11 ? "новый" : "новых"}`, digestAt: "выжимка", loading: "Загрузка…",
+    "no-channels": "Каналов пока нет", "fetch-failed": "Не удалось загрузить каналы — проверьте сеть",
+    fresh: "Выжимки ещё нет — нажмите ⟳", "agent-missing": (p) => `${p} не найден в PATH`,
     "agent-failed": (p, d) => `Агент завершился с ошибкой${d ? `: ${d}` : ""}`, "agent-bad-reply": "Агент вернул неверный ответ",
     down: "Сервис плагина не запущен", downHint: "Настройки → Агенты → Нативный код расширений",
   },
@@ -15,7 +16,8 @@ const COPY = {
     busy: "Making the digest…", none: "No new posts", media: "(media without text)",
     kept: "posts kept, the digest will be made on the next run", settings: "Open settings",
     news: (n) => `${n} new`, digestAt: "digest", loading: "Loading…",
-    "no-channels": "No channels yet", "agent-missing": (p) => `${p} not found in PATH`,
+    "no-channels": "No channels yet", "fetch-failed": "Could not load the channels — check the network",
+    fresh: "No digest yet — press ⟳", "agent-missing": (p) => `${p} not found in PATH`,
     "agent-failed": (p, d) => `The agent failed${d ? `: ${d}` : ""}`, "agent-bad-reply": "The agent returned an invalid reply",
     down: "The plugin service is not running", downHint: "Settings → Agents → Native extension code",
   },
@@ -83,6 +85,8 @@ function renderSide(digest) {
 
 function render() {
   $("title").textContent = t().title;
+  const labels = locale === "ru" ? ["Обновить", "Настройки"] : ["Refresh", "Settings"];
+  for (const [id, label] of [["refresh", labels[0]], ["settings", labels[1]]]) { $(id).setAttribute("aria-label", label); $(id).title = label; }
   const feed = $("feed");
   feed.replaceChildren();
   const busy = status && status !== "down" && (status.state === "fetching" || status.state === "summarizing");
@@ -98,9 +102,12 @@ function render() {
   }
   const digest = status.digest;
   renderSide(digest);
-  const empty = status.error?.code === "no-channels"
-    || (!digest && status.state === "idle" && !status.error)
-    || (digest && !digest.channels.length && !digest.error);
+  if (!digest && status.state === "idle" && !status.error) { // saved channels may exist: say nothing the service did not report
+    $("head-name").textContent = t().title;
+    stateBox(feed, t().fresh);
+    return;
+  }
+  const empty = status.error?.code === "no-channels" || (digest && !digest.channels.length && !digest.error);
   if (empty) {
     $("head-name").textContent = t().title;
     const box = stateBox(feed, t()["no-channels"]);

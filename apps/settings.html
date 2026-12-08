@@ -24,7 +24,7 @@
     <section class="panel">
       <p class="eyebrow" id="h-agent"></p>
       <div class="row">
-        <label><input type="radio" name="provider" value="claude"> Claude</label>
+        <label><input type="radio" name="provider" value="claude" checked> Claude</label>
         <label><input type="radio" name="provider" value="codex"> Codex</label>
       </div>
       <p class="hint" id="hint" hidden></p>
@@ -42,7 +42,7 @@
       <textarea id="instruction" rows="3" maxlength="500"></textarea>
     </section>
     <div class="row">
-      <button type="submit" id="save"></button>
+      <button type="submit" id="save" disabled></button>
       <span class="state-message" id="status" role="status"></span>
     </div>
   </form>

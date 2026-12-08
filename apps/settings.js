@@ -4,14 +4,14 @@ const COPY = {
   ru: {
     channels: "Каналы", agent: "Агент", schedule: "Расписание", instruction: "Инструкция",
     channel: "Имя канала", add: "Добавить", remove: "Убрать", daily: "ежедневно в", time: "Время",
-    save: "Сохранить", saved: "Сохранено", bad: "Имя канала: латиница, цифры и _, от 5 до 32 символов.",
+    save: "Сохранить", loadFailed: "Не удалось загрузить настройки", saved: "Сохранено", bad: "Имя канала: латиница, цифры и _, от 5 до 32 символов.",
     hint: "Codex работает в режиме «только чтение»: текст постов может заставить его прочитать ваши файлы и вывести их в выжимку. Сети у него нет.",
     defaultInstruction: "Кратко, по-русски, до 3 пунктов на канал.",
   },
   en: {
     channels: "Channels", agent: "Agent", schedule: "Schedule", instruction: "Instruction",
     channel: "Channel name", add: "Add", remove: "Remove", daily: "daily at", time: "Time",
-    save: "Save", saved: "Saved", bad: "Channel name: Latin letters, digits and _, 5 to 32 characters.",
+    save: "Save", loadFailed: "Could not load the settings", saved: "Saved", bad: "Channel name: Latin letters, digits and _, 5 to 32 characters.",
     hint: "Codex runs read-only: post text can make it read your files and print them into the digest. It has no network.",
     defaultInstruction: "Briefly, in English, up to 3 bullet points per channel.",
   },
@@ -20,6 +20,7 @@ const MAX_CHANNELS = 20;
 let locale = "en";
 let channels = [];
 let instructionTouched = false;
+let loadFailed = false; // Save stays disabled until the stored settings were read, so a failed load cannot overwrite them
 const t = () => COPY[locale] ?? COPY.en;
 
 // Duplicates normalizeChannel from services/digest.mjs: the service re-validates, surfaces cannot import service code.
@@ -61,6 +62,7 @@ function renderCopy() {
   $("save").textContent = c.save;
   $("hint").textContent = c.hint;
   renderChannels();
+  if (loadFailed) $("error").textContent = c.loadFailed;
 }
 
 function addChannel() {
@@ -97,6 +99,7 @@ for (const r of document.querySelectorAll('input[name="provider"]')) r.addEventL
 
 $("form").addEventListener("submit", async (e) => {
   e.preventDefault();
+  if ($("save").disabled) return;
   const settings = {
     channels,
     provider: document.querySelector('input[name="provider"]:checked').value,
@@ -112,7 +115,8 @@ $("form").addEventListener("submit", async (e) => {
 });
 
 // Classic script (no top-level await).
-host.storage.get("settings").catch(() => null).then((saved) => {
+host.storage.get("settings").then((saved) => {
+  $("save").disabled = false;
   if (saved && typeof saved === "object") {
     channels = (Array.isArray(saved.channels) ? saved.channels : []).filter((c) => typeof c === "string").slice(0, MAX_CHANNELS);
     if (typeof saved.instruction === "string" && saved.instruction) {
@@ -125,4 +129,4 @@ host.storage.get("settings").catch(() => null).then((saved) => {
   $("time").value = /^([01]\d|2[0-3]):[0-5]\d$/.test(saved?.schedule?.time) ? saved.schedule.time : "09:00";
   showHint();
   renderChannels();
-});
+}, () => { loadFailed = true; $("error").textContent = t().loadFailed; });
