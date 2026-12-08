@@ -47,7 +47,7 @@ export function parseChannelPage(html, channel) {
     const id = Number(head[2]);
     const time = /<time[^>]*datetime="([^"]+)"/.exec(chunk)?.[1];
     if (!time) continue;
-    const body = /class="tgme_widget_message_text js-message_text"[^>]*>([\s\S]*?)<\/div>/.exec(chunk)?.[1] ?? "";
+    const body = /class="[^"]*\bjs-message_text\b[^"]*"[^>]*>([\s\S]*?)<\/div>/.exec(chunk)?.[1] ?? "";
     const text = decode(body.replace(/<br\s*\/?>/gi, "\n").replace(/<[^>]*>/g, "")).trim().slice(0, 2000);
     posts.push({ id, time, text, url: `https://t.me/${channel}/${id}` });
   }
