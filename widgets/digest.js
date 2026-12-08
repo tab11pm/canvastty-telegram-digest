@@ -7,7 +7,7 @@ const COPY = {
     kept: "посты сохранены, выжимка будет при следующем запуске", settings: "Открыть настройки",
     news: (n) => `${n} новых`, digestAt: "выжимка", loading: "Загрузка…",
     "no-channels": "Каналов пока нет", "agent-missing": (p) => `${p} не найден в PATH`,
-    "agent-failed": (p, d) => `Агент завершился с ошибкой: ${d ?? ""}`, "agent-bad-reply": "Агент вернул неверный ответ",
+    "agent-failed": (p, d) => `Агент завершился с ошибкой${d ? `: ${d}` : ""}`, "agent-bad-reply": "Агент вернул неверный ответ",
     down: "Сервис плагина не запущен", downHint: "Настройки → Агенты → Нативный код расширений",
   },
   en: {
@@ -16,7 +16,7 @@ const COPY = {
     kept: "posts kept, the digest will be made on the next run", settings: "Open settings",
     news: (n) => `${n} new`, digestAt: "digest", loading: "Loading…",
     "no-channels": "No channels yet", "agent-missing": (p) => `${p} not found in PATH`,
-    "agent-failed": (p, d) => `The agent failed: ${d ?? ""}`, "agent-bad-reply": "The agent returned an invalid reply",
+    "agent-failed": (p, d) => `The agent failed${d ? `: ${d}` : ""}`, "agent-bad-reply": "The agent returned an invalid reply",
     down: "The plugin service is not running", downHint: "Settings → Agents → Native extension code",
   },
 };
@@ -26,7 +26,7 @@ let status = null; // last Status, or "down" when the service is unreachable
 let selected = null; // channel name, null = all channels
 const t = () => COPY[locale] ?? COPY.en;
 
-const hhmm = (iso) => new Date(iso).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false });
+const hhmm = (iso) => new Date(iso).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
 const firstLine = (text) => (text || "").split("\n").find((l) => l.trim()) ?? "";
 const postText = (p) => p.text || t().media;
 const hue = (name) => [...name].reduce((s, c) => s + c.charCodeAt(0), 0) % 5;
@@ -74,7 +74,7 @@ function renderSide(digest) {
   const total = digest.channels.reduce((n, c) => n + c.posts.length, 0);
   add(null, "∑", t().all, `${t().news(total)} · ${hhmm(digest.createdAt)}`, String(total));
   for (const c of digest.channels) {
-    const newest = c.posts[0];
+    const newest = c.posts.at(-1);
     add(c.name, c.name[0].toUpperCase(), `@${c.name}`,
       c.unavailable ? t().unavailable : newest ? `${hhmm(newest.time)} ${firstLine(newest.text)}` : "",
       c.unavailable ? "!" : String(c.posts.length), c.unavailable);
@@ -98,12 +98,21 @@ function render() {
   }
   const digest = status.digest;
   renderSide(digest);
-  if (!digest || (!digest.channels.length && !digest.error) || status.error?.code === "no-channels") {
+  const empty = status.error?.code === "no-channels"
+    || (!digest && status.state === "idle" && !status.error)
+    || (digest && !digest.channels.length && !digest.error);
+  if (empty) {
     $("head-name").textContent = t().title;
     const box = stateBox(feed, t()["no-channels"]);
     const btn = el("button", null, t().settings, box);
     btn.type = "button";
     btn.addEventListener("click", () => host.canvas.open("settings"));
+    return;
+  }
+  if (!digest) { // first run in progress, or an error before any digest exists
+    $("head-name").textContent = t().title;
+    if (busy) stateBox(feed, null).replaceChildren(el("span", "spin", "⟳"), document.createTextNode(` ${t().busy}`));
+    if (status.error) stateBox(feed, errorText(status.error), null, true);
     return;
   }
   const channel = digest.channels.find((c) => c.name === selected);
