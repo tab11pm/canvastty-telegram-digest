@@ -1,0 +1,204 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Telegram-выжимка: макет</title>
+<style>
+:root{
+  --canvas:#0e0e10;--panel:#161618;--panel-border:#2a2a2e;--row:#222226;--row-hi:#2c2b30;
+  --peach:#f2c3a0;--muted:rgba(255,255,255,.55);--tan:#d4b483;--olive:#b5a85e;--status:#5e4a45;
+  --pink:#d4807f;--sage:#9aa090;--ink:#2e2626;--danger:#e3615e;
+  --mono:"JetBrains Mono","Cascadia Code",monospace;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--canvas);color:#f8f7f1;font:15px/1.45 "Trebuchet MS","Segoe UI",sans-serif}
+.page{max-width:1320px;margin:0 auto;padding:24px 16px 64px}
+h1{font-size:22px;margin:0 0 4px;color:var(--peach)}
+h2{font-size:17px;margin:44px 0 12px;color:var(--peach)}
+.note{color:var(--muted);max-width:900px;margin:6px 0}
+.scroll{overflow-x:auto;padding-bottom:8px}
+/* HOME: 82x72 cells, 18px gaps, scale .92 like the screenshot */
+.home{position:relative;width:1266px;height:1150px;border-radius:14px;
+  background-color:var(--canvas);background-image:radial-gradient(rgba(255,255,255,.09) 1px,transparent 1.2px);background-size:18px 18px}
+.slot{position:absolute;border-radius:18px;overflow:hidden}
+.dark{background:var(--panel);border:1px solid var(--panel-border)}
+.new{outline:2px dashed var(--peach);outline-offset:6px;overflow:visible}
+.badge{position:absolute;padding:3px 10px;border-radius:99px;background:var(--peach);color:var(--ink);font:800 12px/1.4 var(--mono);white-space:nowrap}
+/* existing tiles (simplified) */
+.limit{margin:12px;height:calc(50% - 18px);border-radius:12px;background:var(--row);padding:22px 18px;display:grid;grid-template-columns:40px 1fr;gap:6px 12px;align-items:center}
+.limit b{color:var(--peach);font-size:21px}.bar{grid-column:2;height:5px;border-radius:3px;background:#3a3a3f}.bar i{display:block;height:100%;border-radius:3px;background:var(--tan)}
+.sess{margin:12px 12px 0;height:58px;border-radius:10px;background:var(--status);padding:10px 16px 0 60px;position:relative}
+.sess b{color:var(--peach);font-size:16px;display:block}.sess small{color:#e4c7b6;font-size:10px;font-weight:700}
+.star{position:absolute;left:18px;top:16px;color:#e36b3a;font-size:24px;line-height:1}
+.clock{background:var(--tan);display:grid;place-items:center;color:var(--ink);text-align:center}
+.clock b{font:800 92px/1 var(--mono);letter-spacing:-2px}.clock small{display:block;font-size:14px;opacity:.75;margin-top:6px}
+.pic{background:linear-gradient(135deg,#3b2a20,#8a5a32 55%,#1d2a33);display:grid;place-items:center;color:rgba(255,255,255,.5);font-size:12px}
+.dock{background:var(--olive);padding:8px;display:flex;gap:8px}.dock span{flex:1;border-radius:10px;background:var(--tan)}.dock span:first-child{background:#141414}.dock span:last-child{background:var(--sage)}
+.gear{background:var(--pink);display:grid;place-items:center;font-size:30px;color:var(--ink)}
+
+/* ---- the new widget: mini Telegram ---- */
+.tg{height:100%;display:grid;grid-template-columns:260px 1fr;font-size:13px;border-radius:18px;overflow:hidden}
+.side{border-right:1px solid var(--panel-border);display:grid;grid-template-rows:auto 1fr;min-height:0}
+.side__head{display:flex;align-items:center;gap:8px;padding:13px 13px 8px 16px}
+.eyebrow{margin:0;flex:1;color:var(--muted);font:900 10px/1 "Trebuchet MS",sans-serif;letter-spacing:.12em;text-transform:uppercase;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ibtn{width:28px;height:28px;border:0;border-radius:8px;background:var(--row);color:var(--peach);font-size:14px;display:grid;place-items:center}
+.chats{padding:4px 9px 12px;display:grid;gap:4px;align-content:start;overflow:hidden}
+.chat{display:grid;grid-template-columns:36px 1fr auto;gap:2px 10px;align-items:center;padding:7px 9px;border-radius:12px}
+.chat--on{background:var(--row-hi)}
+.ava{grid-row:span 2;width:36px;height:36px;border-radius:50%;display:grid;place-items:center;font:800 13px "Trebuchet MS",sans-serif;color:var(--ink)}
+.chat b{color:#f8f7f1;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.chat--on b{color:var(--peach)}
+.chat small{grid-column:2;color:var(--muted);font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.chat time{color:var(--muted);font:700 10px var(--mono)}
+.cnt{grid-column:3;justify-self:end;min-width:20px;padding:1px 6px;border-radius:99px;background:var(--tan);color:var(--ink);font:800 11px/1.5 var(--mono);text-align:center}
+.cnt--off{background:transparent;color:var(--danger);font-size:13px}
+.main{display:grid;grid-template-rows:auto 1fr;min-height:0}
+.main__head{display:flex;align-items:center;gap:12px;padding:11px 13px 9px 18px;border-bottom:1px solid var(--panel-border)}
+.main__head b{color:var(--peach);font-size:15px}.main__head span{color:var(--muted);font:700 11px var(--mono);flex:1}
+.feed{padding:14px 18px;display:grid;gap:10px;align-content:start;overflow:hidden}
+.bubble{max-width:640px;border-radius:4px 14px 14px 14px;background:var(--row);padding:10px 14px}
+.bubble--sum{background:color-mix(in srgb,var(--tan) 18%,var(--row));border-left:3px solid var(--tan)}
+.bubble h4{margin:0 0 4px;color:var(--tan);font:900 10px/1 "Trebuchet MS",sans-serif;letter-spacing:.12em;text-transform:uppercase}
+.bubble p{margin:0;color:rgba(255,255,255,.88);line-height:1.45}
+.bubble ul{margin:0;padding-left:18px;color:rgba(255,255,255,.88)}
+.bubble .meta{display:flex;justify-content:space-between;gap:12px;margin-top:4px;color:var(--muted);font:700 10px var(--mono)}
+.bubble .meta a{color:var(--peach);text-decoration:none}
+.state{margin:auto;max-width:360px;text-align:center;color:var(--muted);font-weight:800;padding:24px}
+.state small{display:block;font-weight:600;margin-top:4px}
+.state--err{color:#f3b3ac}
+.state button{margin-top:12px;border:0;border-radius:8px;padding:7px 12px;background:var(--tan);color:var(--ink);font:800 12px "Trebuchet MS",sans-serif}
+.spin{display:inline-block;animation:r 1.2s linear infinite}@keyframes r{to{transform:rotate(360deg)}}
+
+.states{display:grid;grid-template-columns:repeat(auto-fit,minmax(520px,1fr));gap:24px}
+.states figure{margin:0}.states figcaption{color:var(--muted);font-size:13px;margin-top:8px}
+.mini{position:relative;height:250px}
+.mini .tg{grid-template-columns:200px 1fr}
+
+/* settings canvas card */
+.card{width:520px;max-width:100%;border-radius:18px;overflow:hidden;background:var(--panel);border:1px solid var(--panel-border)}
+.card__head{height:54px;display:flex;align-items:center;gap:10px;padding:0 16px;background:#1d1d20;border-bottom:1px solid var(--panel-border);font-weight:800;color:var(--peach)}
+.card__body{padding:16px 18px 18px;display:grid;gap:18px}
+.sec h3{margin:0 0 8px;color:var(--muted);font:900 10px/1 "Trebuchet MS",sans-serif;letter-spacing:.12em;text-transform:uppercase}
+.chip{display:flex;align-items:center;justify-content:space-between;border-radius:10px;background:var(--row);padding:8px 8px 8px 12px;margin-bottom:6px;color:var(--peach);font-weight:700}
+.chip button{border:0;width:26px;height:26px;border-radius:7px;background:transparent;color:var(--muted);font-size:15px}
+.add{display:flex;gap:6px}.add input{flex:1}
+input[type=text],input[type=time],textarea{width:100%;border:1px solid var(--panel-border);border-radius:10px;background:#101012;color:#f8f7f1;padding:9px 11px;font:inherit;font-size:13px}
+textarea{min-height:64px;resize:vertical}
+.btn{border:0;border-radius:10px;padding:9px 14px;background:var(--tan);color:var(--ink);font:800 13px "Trebuchet MS",sans-serif}
+.btn--ghost{background:var(--row);color:var(--peach)}
+.radio{display:flex;gap:18px}.radio label{display:flex;gap:6px;align-items:center}
+.hint{margin:8px 0 0;padding:8px 10px;border-left:3px solid var(--tan);border-radius:0 8px 8px 0;background:var(--row);color:var(--muted);font-size:12px}
+.row{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.foot{display:flex;justify-content:flex-end;align-items:center;gap:12px;color:var(--muted);font-size:12px}
+.err{color:#f3b3ac;font-size:12px;margin:4px 0 0}
+</style>
+</head>
+<body>
+<div class="page">
+<h1>Мини-Telegram под часами</h1>
+<p class="note">Ваш HOME на той же сетке (клетка 82×72, зазор 18, масштаб как на скриншоте). Новая плитка — <b>12×4</b>: на всю ширину HOME и на одну клетку выше верхних плиток. Она встаёт сразу под часами, док и «Настройки» сдвигаются на 4 клетки вниз.</p>
+
+<div class="scroll">
+<div class="home">
+  <div class="slot dark" style="left:90px;top:136px;width:627px;height:232px">
+    <div class="limit"><span style="font-size:26px">☁</span><b>35%</b><span class="bar"><i style="width:35%"></i></span></div>
+    <div class="limit"><span class="star" style="position:static">✳</span><b>49%</b><span class="bar"><i style="width:49%"></i></span></div>
+  </div>
+  <div class="slot dark" style="left:734px;top:136px;width:442px;height:232px">
+    <div class="sess"><span class="star">✳</span><b>Простаивает</b><small>CanvasTTY · Claude</small></div>
+    <div class="sess"><span class="star">✳</span><b>Простаивает</b><small>hotel.frontend · Claude</small></div>
+    <div class="sess"><span class="star">✳</span><b>Простаивает</b><small>Kargo · Claude</small></div>
+  </div>
+  <div class="slot clock" style="left:90px;top:385px;width:810px;height:232px"><div><b>03:41</b><small>ср, 9 декабря 2026 г.</small></div></div>
+  <div class="slot pic" style="left:917px;top:385px;width:259px;height:232px">ваша картинка</div>
+
+  <!-- NEW: 12x4 under the clock -->
+  <span class="badge" style="left:90px;top:640px">новое · 12×4</span>
+  <div class="slot dark new" style="left:90px;top:668px;width:1086px;height:315px">
+    <div class="tg">
+      <aside class="side">
+        <div class="side__head"><p class="eyebrow">Telegram-выжимка</p><button class="ibtn" aria-label="Обновить">⟳</button><button class="ibtn" aria-label="Настройки">⚙</button></div>
+        <div class="chats">
+          <div class="chat"><span class="ava" style="background:var(--sage)">∑</span><b>Все каналы</b><time>09:00</time><small>8 новых постов</small></div>
+          <div class="chat chat--on"><span class="ava" style="background:#a9cad6">D</span><b>@durov</b><time>08:41</time><small>Анонс новой функции…</small><span class="cnt">3</span></div>
+          <div class="chat"><span class="ava" style="background:#e7b77d">T</span><b>@techcrunch</b><time>07:12</time><small>Раунд $40M у стартапа…</small><span class="cnt">5</span></div>
+          <div class="chat"><span class="ava" style="background:#5c5b63;color:#ddd">O</span><b>@oldchannel</b><small>недоступен</small><span class="cnt cnt--off">!</span></div>
+        </div>
+      </aside>
+      <section class="main">
+        <div class="main__head"><b>@durov</b><span>3 новых · выжимка 09:00 · Claude</span></div>
+        <div class="feed">
+          <div class="bubble bubble--sum"><h4>Выжимка</h4><ul><li>Анонсирована новая функция групповых звонков.</li><li>Опрос: нужны ли сторис в каналах.</li><li>Ответ на критику модерации.</li></ul></div>
+          <div class="bubble"><p>Сегодня запускаем групповые звонки до 1000 участников. Это самое большое обновление за год…</p><div class="meta"><span>08:41</span><a href="#">t.me ↗</a></div></div>
+          <div class="bubble"><p>Нужны ли сторис в каналах? Голосуйте ниже 👇</p><div class="meta"><span>06:05</span><a href="#">t.me ↗</a></div></div>
+        </div>
+      </section>
+    </div>
+  </div>
+
+  <div class="slot dock" style="left:90px;top:1000px;width:902px;height:149px"><span></span><span></span><span></span><span></span><span></span><span></span></div>
+  <div class="slot gear" style="left:1009px;top:1000px;width:167px;height:149px">⚙</div>
+</div>
+</div>
+
+<h2>Как пользоваться</h2>
+<ul class="note">
+<li><b>Слева</b> — каналы, как чаты в Telegram: аватар с буквой, имя, время последнего поста, начало текста и счётчик новых. Сверху пункт «Все каналы» — общая выжимка.</li>
+<li><b>Справа</b> — выбранный канал: сначала выжимка агента (выделенный пузырь), под ней сами новые посты. «t.me ↗» открывает пост в системном браузере. Лента прокручивается колесом.</li>
+<li><b>⟳</b> — сделать выжимку сейчас, <b>⚙</b> — открыть настройки.</li>
+</ul>
+
+<h2>Состояния</h2>
+<div class="states">
+  <figure><div class="slot dark mini"><div class="tg">
+    <aside class="side"><div class="side__head"><p class="eyebrow">Telegram-выжимка</p><button class="ibtn" disabled><span class="spin">⟳</span></button></div>
+      <div class="chats"><div class="chat chat--on"><span class="ava" style="background:var(--sage)">∑</span><b>Все каналы</b><small>…</small></div></div></aside>
+    <section class="main"><div class="main__head"><b>Все каналы</b><span>Claude</span></div><div class="state">Делаю выжимку…<small>читаю 3 канала</small></div></section>
+  </div></div><figcaption>Агент работает, кнопка ⟳ заблокирована.</figcaption></figure>
+
+  <figure><div class="slot dark mini"><div class="tg">
+    <aside class="side"><div class="side__head"><p class="eyebrow">Telegram-выжимка</p><button class="ibtn">⚙</button></div><div class="chats"></div></aside>
+    <section class="main"><div class="main__head"><b>Каналов пока нет</b><span></span></div><div class="state">Добавьте публичные каналы<button>Открыть настройки</button></div></section>
+  </div></div><figcaption>Первый запуск.</figcaption></figure>
+
+  <figure><div class="slot dark mini"><div class="tg">
+    <aside class="side"><div class="side__head"><p class="eyebrow">Telegram-выжимка</p><button class="ibtn">⟳</button></div>
+      <div class="chats"><div class="chat chat--on"><span class="ava" style="background:#a9cad6">D</span><b>@durov</b><small>Анонс…</small><span class="cnt">3</span></div></div></aside>
+    <section class="main"><div class="main__head"><b>@durov</b><span>3 новых</span></div><div class="state state--err">claude не найден в PATH<small>посты сохранены, выжимка будет при следующем запуске</small></div></section>
+  </div></div><figcaption>Ошибка агента — посты видны, выдуманного текста нет.</figcaption></figure>
+
+  <figure><div class="slot dark mini"><div class="tg">
+    <aside class="side"><div class="side__head"><p class="eyebrow">Telegram-выжимка</p></div><div class="chats"></div></aside>
+    <section class="main"><div class="main__head"><b>Сервис выключен</b><span></span></div><div class="state">Сервис плагина не запущен<small>Настройки → Агенты → Нативный код расширений</small></div></section>
+  </div></div><figcaption>Плагину ещё не доверили запуск сервиса.</figcaption></figure>
+</div>
+
+<h2>Настройки: карточка на канвасе</h2>
+<p class="note">Открывается кнопкой ⚙ в виджете или из меню плагина в <b>Настройки → Плагины</b>.</p>
+<div class="card">
+  <div class="card__head">✈ Telegram-выжимка · Настройки</div>
+  <div class="card__body">
+    <div class="sec"><h3>Каналы</h3>
+      <div class="chip">@durov <button aria-label="Удалить">×</button></div>
+      <div class="chip">@techcrunch <button aria-label="Удалить">×</button></div>
+      <div class="add"><input type="text" placeholder="@канал или t.me/канал" value="t.me/s/bad name"><button class="btn btn--ghost">Добавить</button></div>
+      <p class="err">Имя канала: латиница, цифры и _, от 5 до 32 символов.</p>
+    </div>
+    <div class="sec"><h3>Агент</h3>
+      <div class="radio"><label><input type="radio" name="p" checked> Claude</label><label><input type="radio" name="p"> Codex</label></div>
+      <p class="hint">Codex работает в режиме «только чтение»: текст постов может заставить его прочитать ваши файлы и вывести их в выжимку. Сети у него нет.</p>
+    </div>
+    <div class="sec"><h3>Расписание</h3>
+      <div class="row"><label><input type="checkbox" checked> ежедневно в</label><input type="time" value="09:00" style="width:110px"></div>
+    </div>
+    <div class="sec"><h3>Инструкция</h3><textarea>Кратко, по-русски, до 3 пунктов на канал.</textarea></div>
+    <div class="foot">Сохранено<button class="btn">Сохранить</button></div>
+  </div>
+</div>
+
+<h2>Важно про цвета</h2>
+<p class="note">Плагин видит только название палитры CanvasTTY (sage / lilac / night), а не ваши собственные цвета HOME. Тёмная панель выглядит уместно при любых акцентах; персиковые и бежевые тона здесь взяты с вашего скриншота, в коде они будут из палитры.</p>
+</div>
+</body>
+</html>

@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Telegram-выжимка: дизайн</title>
+<style>
+:root{--bg:#f7f6f1;--card:#fff;--text:#22212b;--muted:#6b6a75;--accent:#5b7a3a;--line:#d9d7cf;--warn:#b5462f;--soft:#eef3e6}
+@media (prefers-color-scheme:dark){:root{--bg:#24232d;--card:#353442;--text:#f8f7f1;--muted:#b4b3bd;--accent:#b8cf99;--line:#4b4a59;--warn:#e3615e;--soft:#3c4236}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:16px/1.55 system-ui,"Segoe UI",sans-serif}
+main{max-width:860px;margin:0 auto;padding:32px 16px 64px}
+h1{font-size:28px;margin:0 0 4px}h2{font-size:20px;margin:40px 0 12px}
+.lead{color:var(--muted);margin:0 0 24px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:18px 20px;margin:12px 0}
+.meta{background:var(--soft);border-radius:10px;padding:12px 16px}
+svg{width:100%;height:auto;display:block}
+svg text{fill:var(--text);font:13px system-ui,sans-serif}
+svg .m{fill:var(--muted);font-size:11px}
+svg .box{fill:var(--card);stroke:var(--line);stroke-width:1.5}
+svg .acc{fill:none;stroke:var(--accent);stroke-width:2}
+svg .arr{stroke:var(--accent);stroke-width:2;fill:none;marker-end:url(#a)}
+svg .warn{fill:none;stroke:var(--warn);stroke-width:2;stroke-dasharray:5 4}
+pre{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px 14px;overflow-x:auto;font:13px/1.45 ui-monospace,monospace}
+ul{padding-left:20px}li{margin:4px 0}
+.check li{margin:10px 0}
+code{font:14px ui-monospace,monospace;background:var(--soft);padding:1px 5px;border-radius:4px}
+.tag{display:inline-block;font-size:12px;padding:1px 8px;border-radius:99px;background:var(--soft);color:var(--accent);font-weight:600}
+</style>
+</head>
+<body>
+<main>
+<h1>Telegram-выжимка для CanvasTTY</h1>
+<p class="lead">Плагин читает выбранные публичные каналы и просит ваш Claude или Codex (по подписке) пересказать новые посты коротко. Полный документ: <code>2026-12-09-telegram-digest-plugin-design.md</code> рядом с этим файлом.</p>
+
+<div class="meta"><b>Метафора.</b> Плагин — это секретарь. Утром он обходит газетные киоски (каналы), забирает только свежие номера, отдаёт их референту (Claude или Codex), а тот кладёт вам на стол одну страницу с главным. Референт сидит в комнате без телефона и без ручки: может только читать принесённое и писать пересказ.</div>
+
+<h2>Как это работает</h2>
+<div class="card">
+<svg viewBox="0 0 800 260" role="img" aria-label="Схема: настройки, сервис, Telegram, агент, виджет">
+<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="currentColor" style="color:var(--accent)"/></marker></defs>
+<rect class="box" x="10" y="20" width="160" height="70" rx="10"/><text x="90" y="50" text-anchor="middle">Настройки</text><text class="m" x="90" y="70" text-anchor="middle">каналы, агент, время</text>
+<rect class="box" x="300" y="90" width="200" height="80" rx="10"/><rect class="acc" x="300" y="90" width="200" height="80" rx="10"/><text x="400" y="122" text-anchor="middle">Фоновый сервис</text><text class="m" x="400" y="142" text-anchor="middle">по кнопке или ежедневно</text><text class="m" x="400" y="158" text-anchor="middle">помнит, что уже видел</text>
+<rect class="box" x="600" y="10" width="190" height="70" rx="10"/><text x="695" y="40" text-anchor="middle">t.me/s/канал</text><text class="m" x="695" y="60" text-anchor="middle">публичная страница, без входа</text>
+<rect class="box" x="600" y="180" width="190" height="70" rx="10"/><rect class="warn" x="596" y="176" width="198" height="78" rx="12"/><text x="695" y="210" text-anchor="middle">claude -p / codex exec</text><text class="m" x="695" y="230" text-anchor="middle">без инструментов и сети</text>
+<rect class="box" x="10" y="180" width="160" height="70" rx="10"/><text x="90" y="210" text-anchor="middle">Виджет на HOME</text><text class="m" x="90" y="230" text-anchor="middle">выжимка + кнопка ⟳</text>
+<path class="arr" d="M170 60 C 240 60, 260 110, 298 115"/><text class="m" x="200" y="80">storage</text>
+<path class="arr" d="M500 110 C 550 90, 560 50, 598 45"/><text class="m" x="520" y="70">1. посты</text>
+<path class="arr" d="M500 150 C 550 170, 560 210, 598 215"/><text class="m" x="520" y="200">2. пересказать</text>
+<path class="arr" d="M298 150 C 250 180, 220 210, 172 214"/><text class="m" x="190" y="176">3. событие</text>
+</svg>
+</div>
+<ul>
+<li>Сервис отвечает виджету сразу («начал»), а готовую выжимку присылает событием: хост ждёт ответа не дольше 15 секунд, а агент думает дольше.</li>
+<li>Посты и выжимка лежат в папке данных плагина; в <code>storage</code> (64 КБ) только настройки.</li>
+<li>Если агент упал, «уже видел» не сдвигается: эти посты попадут в следующий раз.</li>
+</ul>
+
+<h2>Что вы увидите</h2>
+<div class="card">
+<b>Виджет на HOME — мини-Telegram 12 × 4 под часами</b>
+<pre>TELEGRAM-ВЫЖИМКА [⟳][⚙] │ @durov  3 новых · выжимка 09:00
+∑ Все каналы      09:00 │ ┃ ВЫЖИМКА: • … • … • …
+D @durov        3 08:41 │ [пост … 08:41  t.me ↗]
+T @techcrunch   5 07:12 │ [пост … 06:05  t.me ↗]
+O @oldchannel   !       │</pre>
+Счётчики, время и тексты постов виджет берёт из данных сервиса, а не из текста агента: так число не окажется у чужого канала. Полный макет на вашем HOME: <code>2026-12-09-telegram-digest-mockup.html</code>.
+</div>
+<div class="card">
+<b>Настройки (пункт «Настройки» в меню плагина)</b>
+<pre>КАНАЛЫ       @durov [×]  @techcrunch [×]  [+ добавить]
+АГЕНТ        (•) Claude  ( ) Codex
+             ⚠ Codex «только чтение»: может прочитать ваши файлы
+РАСПИСАНИЕ   [✓] ежедневно в [09:00]
+ИНСТРУКЦИЯ   [Кратко, по-русски, до 3 пунктов на канал]
+                                         [Сохранить]</pre>
+Стиль — строго как у примеров CanvasTTY: те же цвета и палитры (<code>studio-kit/shared/plugin.css</code>), палитра берётся из настроек приложения.
+</div>
+
+<h2>Безопасность в двух словах</h2>
+<div class="card">
+<svg viewBox="0 0 800 150" role="img" aria-label="Сравнение изоляции Claude и Codex">
+<rect class="box" x="10" y="10" width="380" height="130" rx="10"/><text x="30" y="38">Claude</text><text class="m" x="30" y="62">--tools "" · без MCP · без хуков и навыков</text><text class="m" x="30" y="82">подписка работает (не --bare)</text><text x="30" y="114" style="fill:var(--accent)">может только писать текст</text>
+<rect class="box" x="410" y="10" width="380" height="130" rx="10"/><rect class="warn" x="410" y="10" width="380" height="130" rx="10"/><text x="430" y="38">Codex</text><text class="m" x="430" y="62">--sandbox read-only · без сети · без записи</text><text class="m" x="430" y="82">выключить инструменты нельзя</text><text x="430" y="114" style="fill:var(--warn)">может прочитать файл и показать вам</text>
+</svg>
+Вы выбрали оставить Codex с предупреждением: утечка возможна только на ваш же экран.
+</div>
+
+<h2>Что не делаем</h2>
+<ul>
+<li>Приватные каналы, вход по номеру телефона, Bot API.</li>
+<li>Ключи API, видимые окна агента на канвасе.</li>
+<li>Архив и поиск по постам, уведомления.</li>
+</ul>
+
+<h2>Проверьте эти решения <span class="tag">принял сам</span></h2>
+<ol class="check">
+<li><b>Агент в фоне</b> (<code>claude -p</code> / <code>codex exec</code>), а не видимое окно. Вы явно не выбирали.</li>
+<li><b>И кнопка, и расписание</b>: расписание раз в день в заданное время, по умолчанию выключено; пропущенные дни не догоняются.</li>
+<li><b>Первый запуск канала</b>: берутся посты за последние 24 часа, не больше 10.</li>
+<li><b>Лимиты</b>: до 20 каналов, инструкция до 500 символов, пост обрезается до 2000 символов, весь запрос около 60 КБ (старые выпадают первыми), агенту 5 минут.</li>
+<li><b>Где лежит плагин</b>: <code>examples/plugins/telegram-digest/</code>, сервис одним файлом без сборки.</li>
+<li><b>Явная кнопка «Сохранить»</b> в настройках, а не автосохранение.</li>
+<li><b>Языки</b>: русский и английский по языку CanvasTTY.</li>
+<li><b>Мини-Telegram 12 × 4</b> под часами (ваше решение); выбор канала в сайдбаре сбрасывается на «Все каналы» после перезапуска; аватары — буквы, не фото каналов; в ленте до 20 последних постов канала. Макет: <code>2026-12-09-telegram-digest-mockup.html</code>. Окно настроек 520 × 560.</li>
+<li><b>Агент отвечает JSON</b> (общая выжимка + по каналу); если ответ кривой — ошибка, а не кусок текста.</li>
+<li><b>Ссылка «t.me ↗»</b> у каждого поста открывает его в системном браузере (добавлено разрешение <code>external:open</code>).</li>
+</ol>
+</main>
+</body>
+</html>
