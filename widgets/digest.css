@@ -1,0 +1,36 @@
+body { font-size: 13px; background: var(--surface); }
+.tg { height: 100%; display: grid; grid-template-columns: 260px 1fr; }
+@media (max-width: 700px) { .tg { grid-template-columns: 200px 1fr; } }
+.side { border-right: 1px solid var(--surface-soft); display: grid; grid-template-rows: auto 1fr; min-height: 0; }
+.side__head { display: flex; align-items: center; gap: 8px; padding: 13px 13px 8px 16px; }
+.side__head .eyebrow { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ibtn { width: 28px; height: 28px; border-radius: 8px; background: var(--surface-soft); color: var(--primary); font-size: 14px; display: grid; place-items: center; cursor: pointer; }
+.ibtn:disabled { opacity: .4; cursor: default; }
+.chats { padding: 4px 9px 12px; display: grid; gap: 4px; align-content: start; overflow-y: auto; overscroll-behavior: contain; }
+.chat { display: grid; grid-template-columns: 36px 1fr auto; gap: 2px 10px; align-items: center; padding: 7px 9px; border-radius: 12px; background: none; color: var(--text); text-align: left; cursor: pointer; }
+.chat--on { background: var(--surface-soft); }
+.chat b { font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.chat--on b { color: var(--primary); }
+.chat small { grid-column: 2; color: var(--muted); font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ava { grid-row: span 2; width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; font-weight: 800; font-size: 13px; color: var(--background); background: var(--primary); }
+.ava--0 { background: var(--primary); } .ava--1 { background: var(--secondary); } .ava--2 { background: var(--danger); }
+.ava--3 { background: var(--text); } .ava--4 { background: var(--muted); }
+.cnt { grid-column: 3; justify-self: end; min-width: 20px; padding: 1px 6px; border-radius: 99px; background: var(--secondary); color: var(--background); font-weight: 800; font-size: 11px; line-height: 1.5; text-align: center; }
+.cnt--off { background: transparent; color: var(--danger); font-size: 13px; }
+.main { display: grid; grid-template-rows: auto 1fr; min-height: 0; }
+.main__head { display: flex; align-items: center; gap: 12px; padding: 11px 13px 9px 18px; border-bottom: 1px solid var(--surface-soft); }
+.main__head b { color: var(--primary); font-size: 15px; }
+.main__head span { flex: 1; color: var(--muted); font-size: 11px; font-weight: 700; }
+.feed { padding: 14px 18px; display: grid; gap: 10px; align-content: start; overflow-y: auto; overscroll-behavior: contain; min-height: 0; }
+.bubble { max-width: 640px; border-radius: 4px 14px 14px 14px; background: var(--surface-soft); padding: 10px 14px; }
+.bubble--sum { background: color-mix(in srgb, var(--secondary) 18%, var(--surface-soft)); border-left: 3px solid var(--secondary); }
+.bubble h4 { margin: 0 0 4px; color: var(--secondary); font-size: 10px; font-weight: 900; letter-spacing: .12em; text-transform: uppercase; }
+.bubble p { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.45; }
+.bubble .meta { display: flex; justify-content: space-between; gap: 12px; margin-top: 4px; color: var(--muted); font-size: 10px; font-weight: 700; }
+.bubble .meta button { background: none; color: var(--primary); font: inherit; padding: 0; cursor: pointer; }
+.state { margin: auto; max-width: 360px; text-align: center; color: var(--muted); font-weight: 800; padding: 24px; }
+.state small { display: block; font-weight: 600; margin-top: 4px; }
+.state--err { color: var(--danger); }
+.state button { margin-top: 12px; border-radius: 8px; padding: 7px 12px; background: var(--secondary); color: var(--background); font-weight: 800; font-size: 12px; cursor: pointer; }
+.spin { display: inline-block; animation: r 1.2s linear infinite; }
+@keyframes r { to { transform: rotate(360deg); } }

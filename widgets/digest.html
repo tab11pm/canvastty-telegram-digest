@@ -1,2 +1,28 @@
 <!doctype html>
-<html><head><meta charset="utf-8"><title>Telegram Digest</title><link rel="stylesheet" href="../shared/plugin.css"></head><body></body></html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Telegram Digest</title>
+  <link rel="stylesheet" href="../shared/plugin.css">
+  <link rel="stylesheet" href="digest.css">
+  <script src="canvastty-plugin://host/sdk.js"></script>
+  <script src="digest.js" defer></script>
+</head>
+<body>
+  <div class="tg">
+    <aside class="side">
+      <div class="side__head">
+        <p class="eyebrow" id="title"></p>
+        <button class="ibtn" id="refresh" type="button">⟳</button>
+        <button class="ibtn" id="settings" type="button">⚙</button>
+      </div>
+      <div class="chats" id="chats"></div>
+    </aside>
+    <section class="main">
+      <div class="main__head"><b id="head-name"></b><span id="head-meta"></span></div>
+      <div class="feed" id="feed"></div>
+    </section>
+  </div>
+</body>
+</html>
