@@ -1,0 +1,37 @@
+{
+  "apiVersion": 2,
+  "id": "telegram-digest",
+  "name": "Telegram Digest",
+  "version": "1.0.0",
+  "description": "A home widget that shows a digest of recent posts from public Telegram channels, fetched by a plugin service.",
+  "author": "tab11pm",
+  "permissions": ["storage", "external:open"],
+  "settingsContribution": "settings",
+  "services": [
+    {
+      "id": "digest",
+      "title": "Digest",
+      "description": "Fetches and caches posts from public Telegram channels.",
+      "entry": "services/digest.mjs"
+    }
+  ],
+  "contributions": [
+    {
+      "id": "digest",
+      "kind": "home-widget",
+      "title": "Telegram Digest",
+      "description": "Recent posts from your chosen public Telegram channels.",
+      "entry": "widgets/digest.html",
+      "defaultSize": { "columns": 12, "rows": 4 }
+    },
+    {
+      "id": "settings",
+      "kind": "canvas-app",
+      "title": "Telegram Digest settings",
+      "description": "Choose which channels appear in the digest.",
+      "entry": "apps/settings.html",
+      "defaultSize": { "width": 520, "height": 560 },
+      "minSize": { "width": 360, "height": 360 }
+    }
+  ]
+}

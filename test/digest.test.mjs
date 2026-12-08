@@ -216,3 +216,12 @@ test("runAgent maps a missing binary", async () => {
     await assert.rejects(runAgent("claude", "hi", await tmp()), { code: "agent-missing" });
   } finally { process.env.PATH = saved; }
 });
+
+test("manifest is complete", () => {
+  const m = JSON.parse(readFileSync("canvastty.plugin.json", "utf8"));
+  assert.equal(m.apiVersion, 2);
+  assert.equal(m.id, "telegram-digest");
+  assert.deepEqual(m.permissions, ["storage", "external:open"]);
+  assert.equal(m.settingsContribution, "settings");
+  for (const e of [...m.contributions, ...m.services]) assert.ok(existsSync(e.entry), e.entry);
+});
