@@ -1,2 +1,50 @@
 <!doctype html>
-<html><head><meta charset="utf-8"><title>Telegram Digest</title><link rel="stylesheet" href="../shared/plugin.css"></head><body></body></html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Telegram Digest</title>
+  <link rel="stylesheet" href="../shared/plugin.css">
+  <link rel="stylesheet" href="settings.css">
+  <script src="canvastty-plugin://host/sdk.js"></script>
+  <script src="settings.js" defer></script>
+</head>
+<body>
+  <form class="surface settings" id="form" novalidate>
+    <section class="panel">
+      <p class="eyebrow" id="h-channels"></p>
+      <ul class="list" id="list"></ul>
+      <div class="row">
+        <label class="sr" for="channel" id="l-channel"></label>
+        <input type="text" id="channel" autocomplete="off" spellcheck="false" placeholder="@name">
+        <button type="button" id="add"></button>
+      </div>
+      <p class="error" id="error" role="alert"></p>
+    </section>
+    <section class="panel">
+      <p class="eyebrow" id="h-agent"></p>
+      <div class="row">
+        <label><input type="radio" name="provider" value="claude"> Claude</label>
+        <label><input type="radio" name="provider" value="codex"> Codex</label>
+      </div>
+      <p class="hint" id="hint" hidden></p>
+    </section>
+    <section class="panel">
+      <p class="eyebrow" id="h-schedule"></p>
+      <div class="row">
+        <label><input type="checkbox" id="enabled"> <span id="l-daily"></span></label>
+        <label class="sr" for="time" id="l-time"></label>
+        <input type="time" id="time">
+      </div>
+    </section>
+    <section class="panel">
+      <p class="eyebrow"><label for="instruction" id="h-instruction"></label></p>
+      <textarea id="instruction" rows="3" maxlength="500"></textarea>
+    </section>
+    <div class="row">
+      <button type="submit" id="save"></button>
+      <span class="state-message" id="status" role="status"></span>
+    </div>
+  </form>
+</body>
+</html>

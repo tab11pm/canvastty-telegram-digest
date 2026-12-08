@@ -1,0 +1,16 @@
+.settings { display: flex; flex-direction: column; gap: 9px; overflow: auto; box-sizing: border-box; }
+.panel { display: flex; flex-direction: column; gap: 9px; padding: 13px; border-radius: 12px; background: var(--surface); }
+.row { display: flex; align-items: center; gap: 9px; flex-wrap: wrap; }
+.list { display: flex; flex-direction: column; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.list li { display: flex; align-items: center; justify-content: space-between; gap: 9px; padding: 6px 10px; border-radius: 12px; background: var(--surface-soft); }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+input[type="text"], input[type="time"], textarea { box-sizing: border-box; padding: 7px 10px; border: 0; border-radius: 12px; color: var(--text); background: var(--surface-soft); font: inherit; }
+input[type="text"] { flex: 1; min-width: 0; }
+textarea { width: 100%; resize: vertical; }
+button { padding: 7px 14px; border-radius: 12px; color: var(--background); background: var(--primary); font-weight: 700; cursor: pointer; }
+button:disabled { opacity: .45; cursor: default; }
+button.remove { padding: 2px 8px; color: var(--text); background: transparent; }
+:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+.error { margin: 0; color: var(--danger); font-size: 12px; }
+.error:empty { display: none; }
+.hint { margin: 0; color: var(--muted); font-size: 12px; }
