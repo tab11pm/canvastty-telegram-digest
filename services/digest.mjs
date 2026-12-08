@@ -1,5 +1,11 @@
-// Telegram Digest service: pure helpers (the JSON-RPC runtime is added in a later task).
+// Telegram Digest service: pure helpers, digest run, agent spawn and the JSON-RPC runtime.
 // Bundled single file, no dependencies, no local imports: the host hashes only this entry.
+import { spawn } from "node:child_process";
+import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
+import { join } from "node:path";
+import { createInterface } from "node:readline";
+import { pathToFileURL } from "node:url";
+
 const CHANNEL_RE = /^[A-Za-z][A-Za-z0-9_]{3,31}$/;
 const DEFAULT_INSTRUCTION = {
   ru: "Кратко, по-русски, до 3 пунктов на канал.",
@@ -99,4 +105,165 @@ export const localDay = (now) => `${now.getFullYear()}-${pad(now.getMonth() + 1)
 
 export function isDue(schedule, lastRunDay, now) {
   return schedule.enabled && lastRunDay !== localDay(now) && `${pad(now.getHours())}:${pad(now.getMinutes())}` >= schedule.time;
+}
+
+const AGENTS = {
+  claude: { command: "claude", args: ["-p", "--tools", "", "--strict-mcp-config", "--setting-sources", "", "--disable-slash-commands"] },
+  codex: { command: "codex", args: ["exec", "--sandbox", "read-only", "--ignore-user-config", "--ignore-rules", "--ephemeral", "--skip-git-repo-check", "-"] }
+};
+export const agentCommand = (provider) => AGENTS[provider];
+
+const codeError = (code, detail) => Object.assign(new Error(detail ?? code), { code, detail });
+
+export function runAgent(provider, prompt, cwd, timeoutMs = 300_000) {
+  const { command, args } = agentCommand(provider);
+  return new Promise((resolve, reject) => {
+    const child = spawn(command, args, { cwd, stdio: ["pipe", "pipe", "pipe"] });
+    let out = "";
+    let err = "";
+    const timer = setTimeout(() => { child.kill("SIGKILL"); reject(codeError("agent-failed", "timeout")); }, timeoutMs);
+    const fail = (e) => { clearTimeout(timer); reject(e); };
+    child.stdout.on("data", (d) => { out += d; });
+    child.stderr.on("data", (d) => { err += d; });
+    child.stdin.on("error", () => {}); // the agent may exit before reading the prompt; close reports why
+    child.on("error", (e) => fail(e.code === "ENOENT" ? codeError("agent-missing") : codeError("agent-failed", e.message)));
+    child.on("close", (code) => {
+      clearTimeout(timer);
+      if (code === 0) resolve(out);
+      else reject(codeError("agent-failed", err.split("\n").map((l) => l.trim()).filter(Boolean).at(-1) ?? `exit ${code}`));
+    });
+    child.stdin.end(prompt);
+  });
+}
+
+export async function fetchChannelHtml(name) {
+  const res = await fetch(`https://t.me/s/${name}`, { signal: AbortSignal.timeout(20_000) });
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  return res.text();
+}
+
+export async function runDigest({ settings, state, fetchText, runAgent: agent, now }) {
+  if (!settings.channels.length) throw codeError("no-channels");
+  const lastSeen = { ...state.lastSeen };
+  const channels = [];
+  const newest = {};
+  for (const name of settings.channels) {
+    let posts = [];
+    try { posts = parseChannelPage(await fetchText(name), name); } catch { /* unavailable below */ }
+    if (!posts.length) { channels.push({ name, unavailable: true, posts: [] }); continue; }
+    newest[name] = posts.at(-1).id;
+    channels.push({ name, posts: selectNewPosts(posts, state.lastSeen?.[name], now.getTime()) });
+  }
+  const digest = { createdAt: now.toISOString(), provider: settings.provider, all: "", channels };
+  const fresh = channels.filter((c) => c.posts.length);
+  if (fresh.length) {
+    try {
+      const reply = parseAgentReply(await agent(settings.provider, buildPrompt(settings.instruction, fresh)), fresh.map((c) => c.name));
+      digest.all = reply.all;
+      for (const c of fresh) if (c.name in reply.channels) c.summary = reply.channels[c.name];
+    } catch (e) {
+      delete digest.all;
+      digest.error = { code: e.code ?? "agent-failed", ...(e.detail ? { detail: e.detail } : {}) };
+      return { digest, state: { ...state, lastSeen } };
+    }
+  }
+  return { digest, state: { ...state, lastSeen: { ...lastSeen, ...newest } } };
+}
+
+export function createDigestService({ dataDir, readSettings, fetchText, runAgent: agent, emit, now = () => new Date() }) {
+  const file = (n) => join(dataDir, n);
+  const read = async (n, fallback) => { try { return JSON.parse(await readFile(file(n), "utf8")); } catch { return fallback; } };
+  const write = async (n, value) => {
+    await mkdir(dataDir, { recursive: true });
+    await writeFile(`${file(n)}.tmp`, JSON.stringify(value));
+    await rename(`${file(n)}.tmp`, file(n));
+  };
+  const readState = () => read("state.json", { lastSeen: {} });
+  let status = null;
+  let running = false;
+  const current = async () => (status ??= { state: "idle", digest: await read("digest.json", null) });
+  const set = (next) => { status = next; emit(next); };
+
+  async function execute() {
+    const { digest: previous } = await current();
+    set({ state: "fetching", digest: previous });
+    try {
+      const result = await runDigest({
+        settings: await readSettings(), state: await readState(), fetchText, now: now(),
+        runAgent: (provider, prompt) => { set({ state: "summarizing", digest: previous }); return agent(provider, prompt); }
+      });
+      await write("digest.json", result.digest);
+      await write("state.json", result.state);
+      set({ state: "idle", digest: result.digest });
+    } catch (e) {
+      set({ state: "error", error: { code: e.code ?? "error", ...(e.detail ? { detail: e.detail } : {}) }, digest: previous });
+    } finally { running = false; }
+  }
+
+  return {
+    status: current,
+    run() {
+      if (running) return { started: false, reason: "running" };
+      running = true;
+      execute();
+      return { started: true };
+    },
+    // Returns the promise so callers (and tests) can wait; the host ignores it.
+    async tick() {
+      try {
+        const state = await readState();
+        if (running || !isDue((await readSettings()).schedule, state.lastRunDay, now())) return;
+        await write("state.json", { ...state, lastRunDay: localDay(now()) });
+        this.run();
+      } catch { /* a bad settings read must not kill the timer */ }
+    }
+  };
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  const pending = new Map();
+  let nextId = 1;
+  let service = null;
+  const send = (message) => process.stdout.write(`${JSON.stringify({ jsonrpc: "2.0", ...message })}\n`);
+  const callHost = (method, params) => new Promise((resolve, reject) => {
+    const id = nextId++;
+    pending.set(id, { resolve, reject });
+    send({ id, method, params });
+  });
+  const handle = async (method) => {
+    if (!service) throw new Error("not initialized");
+    if (method === "status") return service.status();
+    if (method === "run") return service.run();
+    throw new Error(`Unknown method: ${method}`);
+  };
+
+  createInterface({ input: process.stdin }).on("line", (line) => {
+    let message;
+    try { message = JSON.parse(line); } catch { return; }
+    if (message.method === "canvastty.initialize") {
+      const { dataDir, locale } = message.params;
+      service = createDigestService({
+        dataDir,
+        readSettings: async () => sanitizeSettings(await callHost("storage.get", { key: "settings" }), locale),
+        fetchText: fetchChannelHtml,
+        runAgent: (provider, prompt) => runAgent(provider, prompt, dataDir),
+        emit: (s) => send({ method: "event", params: { event: "state", data: s } })
+      });
+      setInterval(() => service.tick(), 60_000);
+      return;
+    }
+    if (message.method === "canvastty.shutdown") process.exit(0);
+    if (typeof message.method === "string" && message.id !== undefined) {
+      handle(message.method).then(
+        (result) => send({ id: message.id, result }),
+        (error) => send({ id: message.id, error: { code: -32000, message: error.message } })
+      );
+      return;
+    }
+    const waiter = pending.get(message.id);
+    if (!waiter) return;
+    pending.delete(message.id);
+    if (message.error) waiter.reject(new Error(message.error.message));
+    else waiter.resolve(message.result);
+  }).on("close", () => process.exit(0));
 }

@@ -1,9 +1,12 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readFileSync, existsSync } from "node:fs";
+import { mkdtemp, readFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import {
   normalizeChannel, sanitizeSettings, parseChannelPage, selectNewPosts,
-  buildPrompt, parseAgentReply, isDue
+  buildPrompt, parseAgentReply, isDue, localDay, agentCommand, runAgent, runDigest, createDigestService
 } from "../services/digest.mjs";
 
 const fixture = readFileSync(new URL("./fixtures/channel.html", import.meta.url), "utf8");
@@ -84,4 +87,132 @@ test("isDue", () => {
   assert.equal(isDue(s, "2026-12-09", new Date(2026, 11, 9, 9, 0)), false);
   assert.equal(isDue(s, "2026-12-08", new Date(2026, 11, 9, 8, 59)), false);
   assert.equal(isDue({ ...s, enabled: false }, undefined, new Date(2026, 11, 9, 9, 0)), false);
+});
+
+const NOW = new Date("2026-12-10T08:00:00Z");
+const settings = (channels = ["durov"]) => sanitizeSettings({ channels, schedule: { enabled: true, time: "00:00" } }, "en");
+const page = async (name) => {
+  if (name === "ghost") throw new Error("404");
+  return fixture;
+};
+const reply = JSON.stringify({ all: "A", channels: { durov: "D" } });
+const tmp = () => mkdtemp(join(tmpdir(), "digest-"));
+const settle = () => new Promise((r) => setTimeout(r, 50));
+
+test("agentCommand matches the spec", () => {
+  assert.deepEqual(agentCommand("claude"), {
+    command: "claude", args: ["-p", "--tools", "", "--strict-mcp-config", "--setting-sources", "", "--disable-slash-commands"]
+  });
+  assert.deepEqual(agentCommand("codex"), {
+    command: "codex",
+    args: ["exec", "--sandbox", "read-only", "--ignore-user-config", "--ignore-rules", "--ephemeral", "--skip-git-repo-check", "-"]
+  });
+});
+
+test("runDigest summarises new posts", async () => {
+  let prompt = "";
+  const { digest, state } = await runDigest({
+    settings: settings(), state: { lastSeen: { durov: 101 } }, fetchText: page, now: NOW,
+    runAgent: async (_, p) => { prompt = p; return reply; }
+  });
+  assert.equal(digest.all, "A");
+  assert.equal(digest.channels[0].summary, "D");
+  assert.deepEqual(digest.channels[0].posts.map((p) => p.id), [102, 103]);
+  assert.equal(state.lastSeen.durov, 103);
+  assert.ok(prompt.includes("It's fine"));
+});
+
+test("runDigest marks a channel without posts unavailable and continues", async () => {
+  const { digest } = await runDigest({
+    settings: settings(["durov", "ghost"]), state: { lastSeen: { durov: 101 } }, fetchText: page, now: NOW,
+    runAgent: async () => reply
+  });
+  assert.equal(digest.channels[1].unavailable, true);
+  assert.equal(digest.channels[0].summary, "D");
+});
+
+test("runDigest keeps posts and lastSeen on agent failure", async () => {
+  const { digest, state } = await runDigest({
+    settings: settings(), state: { lastSeen: { durov: 101 } }, fetchText: page, now: NOW,
+    runAgent: async () => { throw Object.assign(new Error("x"), { code: "agent-missing" }); }
+  });
+  assert.equal(digest.error.code, "agent-missing");
+  assert.equal(digest.channels[0].posts.length, 2);
+  assert.equal(state.lastSeen.durov, 101);
+});
+
+test("runDigest skips the agent when nothing is new", async () => {
+  const { digest } = await runDigest({
+    settings: settings(), state: { lastSeen: { durov: 103 } }, fetchText: page, now: NOW,
+    runAgent: async () => assert.fail("agent must not run")
+  });
+  assert.equal(digest.all, "");
+  assert.equal(digest.channels[0].summary, undefined);
+});
+
+test("runDigest without channels throws no-channels", async () => {
+  await assert.rejects(runDigest({ settings: settings([]), state: { lastSeen: {} }, fetchText: page, now: NOW }), { code: "no-channels" });
+});
+
+const service = (dataDir, over = {}) => {
+  const events = [];
+  return {
+    events,
+    svc: createDigestService({
+      dataDir, readSettings: async () => settings(), fetchText: page, runAgent: async () => reply,
+      emit: (s) => events.push(s), now: () => NOW, ...over
+    })
+  };
+};
+
+test("service run is single-flight", async () => {
+  const dataDir = await tmp();
+  let release;
+  const gate = new Promise((r) => { release = r; });
+  const { svc, events } = service(dataDir, { runAgent: async () => { await gate; return reply; } });
+  assert.deepEqual(svc.run(), { started: true });
+  assert.deepEqual(svc.run(), { started: false, reason: "running" });
+  await settle();
+  release();
+  await settle();
+  assert.deepEqual(events.map((e) => e.state), ["fetching", "summarizing", "idle"]);
+  assert.equal(events.at(-1).digest.all, "A");
+  assert.ok(existsSync(join(dataDir, "digest.json")) && existsSync(join(dataDir, "state.json")));
+});
+
+test("service status survives restart", async () => {
+  const dataDir = await tmp();
+  const first = service(dataDir);
+  first.svc.run();
+  await settle();
+  const second = service(dataDir);
+  assert.deepEqual((await second.svc.status()).digest, first.events.at(-1).digest);
+});
+
+test("service reports no-channels as error and keeps the previous digest", async () => {
+  const { svc, events } = service(await tmp(), { readSettings: async () => settings([]) });
+  svc.run();
+  await settle();
+  assert.deepEqual(events.at(-1), { state: "error", error: { code: "no-channels" }, digest: null });
+});
+
+test("tick runs once per day and records lastRunDay", async () => {
+  const dataDir = await tmp();
+  const { svc, events } = service(dataDir);
+  await svc.tick();
+  await settle();
+  assert.equal(JSON.parse(await readFile(join(dataDir, "state.json"), "utf8")).lastRunDay, localDay(NOW));
+  const runs = events.length;
+  assert.ok(runs > 0);
+  await svc.tick();
+  await settle();
+  assert.equal(events.length, runs);
+});
+
+test("runAgent maps a missing binary", async () => {
+  const saved = process.env.PATH;
+  process.env.PATH = await tmp();
+  try {
+    await assert.rejects(runAgent("claude", "hi", await tmp()), { code: "agent-missing" });
+  } finally { process.env.PATH = saved; }
 });
