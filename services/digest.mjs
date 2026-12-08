@@ -69,13 +69,14 @@ export function selectNewPosts(posts, lastSeen, nowMs) {
 
 export function buildPrompt(instruction, batches) {
   const all = batches.flatMap((b, bi) => b.posts.filter((p) => p.text).map((p) => ({ bi, p })));
-  const render = () => [
-    instruction, RULE,
-    ...batches.flatMap((b, bi) => {
-      const mine = all.filter((e) => e.bi === bi);
-      return mine.length ? [`@${b.name}`, ...mine.map((e) => `[${e.p.time}] ${e.p.text}`)] : [];
-    })
-  ].join("\n");
+  const render = () => {
+    const sections = batches.map((b, bi) => ({ name: b.name, mine: all.filter((e) => e.bi === bi) })).filter((s) => s.mine.length);
+    return [
+      instruction, RULE,
+      `Use exactly these keys in "channels": ${sections.map((s) => s.name).join(", ")}`,
+      ...sections.flatMap((s) => [`@${s.name}`, ...s.mine.map((e) => `[${e.p.time}] ${e.p.text}`)])
+    ].join("\n");
+  };
   let prompt = render();
   while (prompt.length > 60000 && all.length) {
     let oldest = 0;
@@ -89,15 +90,29 @@ export function buildPrompt(instruction, batches) {
 const badReply = (why) => Object.assign(new Error(`agent reply is not the expected JSON: ${why}`), { code: "agent-bad-reply" });
 
 export function parseAgentReply(stdout, names) {
-  const fenced = /```(?:json)?\s*([\s\S]*?)```/i.exec(stdout)?.[1] ?? stdout;
-  const start = fenced.indexOf("{");
-  const end = fenced.lastIndexOf("}");
   let data;
-  try { data = JSON.parse(fenced.slice(start, end + 1)); } catch { throw badReply("no JSON"); }
+  try { data = JSON.parse(stdout.trim()); } catch {
+    const fenced = /```(?:json)?\s*([\s\S]*?)```/i.exec(stdout)?.[1] ?? stdout;
+    try { data = JSON.parse(fenced.slice(fenced.indexOf("{"), fenced.lastIndexOf("}") + 1)); } catch { throw badReply("no JSON"); }
+  }
   if (!data || typeof data.all !== "string") throw badReply("no `all`");
   const channels = {};
-  for (const name of names) if (typeof data.channels?.[name] === "string") channels[name] = data.channels[name];
+  const given = data.channels && typeof data.channels === "object" ? Object.entries(data.channels) : [];
+  for (const name of names) {
+    const hit = given.find(([k]) => k.replace(/^@/, "").toLowerCase() === name.toLowerCase());
+    if (typeof hit?.[1] === "string") channels[name] = hit[1];
+  }
   return { all: data.all, channels };
+}
+
+// The host drops JSON-RPC lines over 1 MB; keep the digest well under that, oldest posts first.
+function fitFrame(digest) {
+  while (Buffer.byteLength(JSON.stringify(digest)) > 800_000) {
+    let oldest = null;
+    for (const c of digest.channels) for (const p of c.posts) if (!oldest || Date.parse(p.time) < Date.parse(oldest.p.time)) oldest = { c, p };
+    if (!oldest) return;
+    oldest.c.posts.splice(oldest.c.posts.indexOf(oldest.p), 1);
+  }
 }
 
 const pad = (n) => String(n).padStart(2, "0");
@@ -152,21 +167,24 @@ export async function runDigest({ settings, state, fetchText, runAgent: agent, n
     try { posts = parseChannelPage(await fetchText(name), name); } catch { /* unavailable below */ }
     if (!posts.length) { channels.push({ name, unavailable: true, posts: [] }); continue; }
     newest[name] = posts.at(-1).id;
-    channels.push({ name, posts: selectNewPosts(posts, state.lastSeen?.[name], now.getTime()) });
+    channels.push({ name, posts: selectNewPosts(posts, Object.hasOwn(state.lastSeen ?? {}, name) ? state.lastSeen[name] : undefined, now.getTime()) });
   }
+  if (channels.every((c) => c.unavailable)) throw codeError("fetch-failed"); // keep yesterday's digest
   const digest = { createdAt: now.toISOString(), provider: settings.provider, all: "", channels };
   const fresh = channels.filter((c) => c.posts.length);
-  if (fresh.length) {
+  if (fresh.some((c) => c.posts.some((p) => p.text))) {
     try {
       const reply = parseAgentReply(await agent(settings.provider, buildPrompt(settings.instruction, fresh)), fresh.map((c) => c.name));
       digest.all = reply.all;
-      for (const c of fresh) if (c.name in reply.channels) c.summary = reply.channels[c.name];
+      for (const c of fresh) if (Object.hasOwn(reply.channels, c.name)) c.summary = reply.channels[c.name];
     } catch (e) {
       delete digest.all;
       digest.error = { code: e.code ?? "agent-failed", ...(e.detail ? { detail: e.detail } : {}) };
+      fitFrame(digest);
       return { digest, state: { ...state, lastSeen } };
     }
   }
+  fitFrame(digest);
   return { digest, state: { ...state, lastSeen: { ...lastSeen, ...newest } } };
 }
 

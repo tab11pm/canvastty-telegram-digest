@@ -69,6 +69,11 @@ test("buildPrompt caps length dropping oldest first", () => {
   assert.ok(prompt.includes("@alpha"));
 });
 
+test("buildPrompt lists the exact channel keys after the rule", () => {
+  const prompt = buildPrompt("Be brief.", [{ name: "durov", posts: [post(1, "2026-12-01T00:00:00Z")] }, { name: "techcrunch", posts: [post(2, "2026-12-01T00:00:00Z")] }]);
+  assert.ok(prompt.includes(`${RULE}\nUse exactly these keys in "channels": durov, techcrunch\n`));
+});
+
 test("parseAgentReply", () => {
   const json = '{"all":"a","channels":{"durov":"d"}}';
   assert.deepEqual(parseAgentReply(json, ["durov"]), { all: "a", channels: { durov: "d" } });
@@ -76,6 +81,10 @@ test("parseAgentReply", () => {
   assert.deepEqual(parseAgentReply(`Here you go:\n${json}\nDone.`, ["durov"]).all, "a");
   assert.deepEqual(
     parseAgentReply('{"all":"a","channels":{"durov":"d","evil":"e","x":5}}', ["durov"]).channels, { durov: "d" });
+  // the prompt heads channels with "@name"; models echo that or change the case
+  assert.deepEqual(parseAgentReply('{"all":"a","channels":{"@Durov":"d"}}', ["durov"]).channels, { durov: "d" });
+  // a summary containing a fence must not break the plain-JSON path
+  assert.equal(parseAgentReply('{"all":"x ```y``` z","channels":{}}', ["durov"]).all, "x ```y``` z");
   for (const bad of ["sorry", '{"channels":{}}', '{"all":5}']) {
     assert.throws(() => parseAgentReply(bad, ["durov"]), { code: "agent-bad-reply" });
   }
@@ -148,6 +157,46 @@ test("runDigest skips the agent when nothing is new", async () => {
   });
   assert.equal(digest.all, "");
   assert.equal(digest.channels[0].summary, undefined);
+});
+
+test("runDigest throws fetch-failed when every channel is unavailable", async () => {
+  await assert.rejects(runDigest({
+    settings: settings(["ghost", "ghost2"]), state: { lastSeen: {} }, fetchText: page, now: NOW,
+    runAgent: async () => assert.fail("agent must not run")
+  }), { code: "fetch-failed" });
+});
+
+test("runDigest skips the agent when every new post is media-only", async () => {
+  const media = async () => '<div data-post="durov/5"><time datetime="2026-12-10T07:00:00+00:00"></time></div>';
+  const { digest } = await runDigest({
+    settings: settings(), state: { lastSeen: {} }, fetchText: media, now: NOW,
+    runAgent: async () => assert.fail("agent must not run")
+  });
+  assert.equal(digest.all, "");
+  assert.equal(digest.channels[0].posts.length, 1);
+});
+
+test("runDigest ignores Object.prototype names", async () => {
+  const proto = async (name) => `<div data-post="${name}/5"><time datetime="2026-12-10T07:00:00+00:00"></time><div class="js-message_text">hi</div></div>`;
+  const { digest, state } = await runDigest({
+    settings: settings(["constructor"]), state: { lastSeen: {} }, fetchText: proto, now: NOW,
+    runAgent: async () => JSON.stringify({ all: "A", channels: {} })
+  });
+  assert.equal(digest.channels[0].posts.length, 1);
+  assert.equal(digest.channels[0].summary, undefined);
+  assert.equal(state.lastSeen.constructor, 5);
+});
+
+test("runDigest keeps the digest under the host frame limit", async () => {
+  const big = async (name) => Array.from({ length: 20 }, (_, i) =>
+    `<div data-post="${name}/${i + 1}"><time datetime="2026-12-10T0${i % 8}:00:00+00:00"></time><div class="js-message_text">${"я".repeat(2000)}</div></div>`).join("");
+  const names = Array.from({ length: 20 }, (_, i) => `chan${String(i).padStart(2, "0")}`);
+  const { digest } = await runDigest({
+    settings: settings(names), state: { lastSeen: {} }, fetchText: big, now: NOW,
+    runAgent: async () => JSON.stringify({ all: "A", channels: {} })
+  });
+  assert.ok(Buffer.byteLength(JSON.stringify(digest)) <= 800_000);
+  assert.ok(digest.channels.flatMap((c) => c.posts).length > 0);
 });
 
 test("runDigest without channels throws no-channels", async () => {
