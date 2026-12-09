@@ -7,7 +7,7 @@ const COPY = {
     kept: "посты сохранены, выжимка будет при следующем запуске", settings: "Открыть настройки",
     news: (n) => `${n} ${n % 10 === 1 && n % 100 !== 11 ? "новый" : "новых"}`, digestAt: "выжимка", loading: "Загрузка…",
     "no-channels": "Каналов пока нет", "fetch-failed": "Не удалось загрузить каналы — проверьте сеть",
-    fresh: "Выжимки ещё нет — нажмите ⟳", "agent-missing": (p) => `${p} не найден в PATH`,
+    fresh: "Выжимки ещё нет — нажмите «Обновить»", "agent-missing": (p) => `${p} не найден в PATH`,
     "agent-failed": (p, d) => `Агент завершился с ошибкой${d ? `: ${d}` : ""}`, "agent-bad-reply": "Агент вернул неверный ответ",
     down: "Сервис плагина не запущен", downHint: "Настройки → Агенты → Нативный код расширений",
   },
@@ -17,7 +17,7 @@ const COPY = {
     kept: "posts kept, the digest will be made on the next run", settings: "Open settings",
     news: (n) => `${n} new`, digestAt: "digest", loading: "Loading…",
     "no-channels": "No channels yet", "fetch-failed": "Could not load the channels — check the network",
-    fresh: "No digest yet — press ⟳", "agent-missing": (p) => `${p} not found in PATH`,
+    fresh: "No digest yet — press Refresh", "agent-missing": (p) => `${p} not found in PATH`,
     "agent-failed": (p, d) => `The agent failed${d ? `: ${d}` : ""}`, "agent-bad-reply": "The agent returned an invalid reply",
     down: "The plugin service is not running", downHint: "Settings → Agents → Native extension code",
   },
@@ -118,7 +118,7 @@ function render() {
   }
   if (!digest) { // first run in progress, or an error before any digest exists
     $("head-name").textContent = t().title;
-    if (busy) stateBox(feed, null).replaceChildren(el("span", "spin", "⟳"), document.createTextNode(` ${t().busy}`));
+    if (busy) stateBox(feed, null).replaceChildren(spinner(), document.createTextNode(` ${t().busy}`));
     if (status.error) stateBox(feed, errorText(status.error), null, true);
     return;
   }
@@ -130,7 +130,7 @@ function render() {
   $("head-meta").textContent = [t().news(channel ? posts.length : total),
     `${t().digestAt} ${hhmm(digest.createdAt)}`, PROVIDERS[digest.provider] ?? digest.provider].join(" · ");
 
-  if (busy) stateBox(feed, null).replaceChildren(el("span", "spin", "⟳"), document.createTextNode(` ${t().busy}`));
+  if (busy) stateBox(feed, null).replaceChildren(spinner(), document.createTextNode(` ${t().busy}`));
   const error = digest.error ?? (status.error?.code !== "no-channels" ? status.error : undefined);
   if (error) stateBox(feed, errorText(error, digest.provider), posts.length || !channel ? t().kept : null, true);
 
@@ -143,16 +143,25 @@ function render() {
       const b = bubble(feed, null, postText(p));
       const meta = el("div", "meta", null, b);
       el("span", null, hhmm(p.time), meta);
-      const open = el("button", null, "t.me ↗", meta);
+      const open = el("button", null, "t.me ", meta);
+      open.append(icon("external"));
       open.type = "button";
       open.addEventListener("click", () => host.request("external.open", { url: p.url }).catch(() => {}));
     }
   } else if (digest.all === "" && !error) stateBox(feed, t().none);
 }
 
+function spinner() {
+  const s = icon("refresh");
+  s.classList.add("spin");
+  return s;
+}
+
 const setStatus = (s) => { status = s; render(); };
 const load = () => host.service.request("digest", "status").then(setStatus, () => setStatus("down"));
 
+$("refresh").append(icon("refresh"));
+$("settings").append(icon("settings"));
 $("refresh").addEventListener("click", () => {
   host.service.request("digest", "run").then(load, () => setStatus("down"));
 });

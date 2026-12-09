@@ -14,3 +14,11 @@ button.remove { padding: 2px 8px; color: var(--text); background: transparent; }
 .error { margin: 0; color: var(--danger); font-size: 12px; }
 .error:empty { display: none; }
 .hint { margin: 0; color: var(--muted); font-size: 12px; }
+button.remove { display: grid; place-items: center; padding: 4px; color: var(--muted); }
+button.remove:hover { color: var(--danger); }
+#save { display: inline-flex; align-items: center; gap: 6px; transition: background-color .2s; }
+#save.saved { background: var(--secondary); animation: pop .35s ease-out; }
+#save.saved .icon path { stroke-dasharray: 24; stroke-dashoffset: 24; animation: draw .3s .1s ease-out forwards; }
+@keyframes pop { 50% { transform: scale(1.06); } }
+@keyframes draw { to { stroke-dashoffset: 0; } }
+@media (prefers-reduced-motion: reduce) { #save.saved, #save.saved .icon path { animation: none; stroke-dashoffset: 0; } }

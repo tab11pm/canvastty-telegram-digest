@@ -20,6 +20,7 @@ const MAX_CHANNELS = 20;
 let locale = "en";
 let channels = [];
 let instructionTouched = false;
+let savedTimer = null;
 let loadFailed = false; // Save stays disabled until the stored settings were read, so a failed load cannot overwrite them
 const t = () => COPY[locale] ?? COPY.en;
 
@@ -37,7 +38,7 @@ function renderChannels() {
     const btn = document.createElement("button");
     btn.type = "button";
     btn.className = "remove";
-    btn.textContent = "✕";
+    btn.append(icon("close"));
     btn.title = btn.ariaLabel = `${t().remove} @${name}`;
     btn.addEventListener("click", () => {
       channels = channels.filter((c) => c !== name);
@@ -79,6 +80,16 @@ function addChannel() {
   $("channel").value = "";
 }
 
+function showSaved() {
+  const btn = $("save");
+  btn.classList.remove("saved");
+  void btn.offsetWidth; // restart the animation on a repeated save
+  btn.classList.add("saved");
+  btn.replaceChildren(icon("check"), document.createTextNode(t().saved));
+  clearTimeout(savedTimer);
+  savedTimer = setTimeout(() => { btn.classList.remove("saved"); btn.textContent = t().save; }, 2000);
+}
+
 const showHint = () => { $("hint").hidden = document.querySelector('input[name="provider"]:checked')?.value !== "codex"; };
 
 host.onContext(({ appearance }) => {
@@ -108,7 +119,8 @@ $("save").addEventListener("click", async () => {
   };
   try {
     await host.storage.set("settings", settings);
-    $("status").textContent = t().saved;
+    $("status").textContent = "";
+    showSaved();
   } catch (error) {
     $("status").textContent = error instanceof Error ? error.message : String(error);
   }
