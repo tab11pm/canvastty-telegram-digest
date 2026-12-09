@@ -114,7 +114,7 @@ test("agentCommand matches the spec", () => {
   });
   assert.deepEqual(agentCommand("codex"), {
     command: "codex",
-    args: ["exec", "--sandbox", "read-only", "--ignore-user-config", "--ignore-rules", "--ephemeral", "--skip-git-repo-check", "-"]
+    args: ["exec", "--sandbox", "read-only", "--ignore-user-config", "--ignore-rules", "--ephemeral", "--skip-git-repo-check", "-c", "mcp_servers={}", "-"]
   });
 });
 

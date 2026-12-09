@@ -124,7 +124,7 @@ export function isDue(schedule, lastRunDay, now) {
 
 const AGENTS = {
   claude: { command: "claude", args: ["-p", "--tools", "", "--strict-mcp-config", "--setting-sources", "", "--disable-slash-commands"] },
-  codex: { command: "codex", args: ["exec", "--sandbox", "read-only", "--ignore-user-config", "--ignore-rules", "--ephemeral", "--skip-git-repo-check", "-"] }
+  codex: { command: "codex", args: ["exec", "--sandbox", "read-only", "--ignore-user-config", "--ignore-rules", "--ephemeral", "--skip-git-repo-check", "-c", "mcp_servers={}", "-"] }
 };
 export const agentCommand = (provider) => AGENTS[provider];
 
