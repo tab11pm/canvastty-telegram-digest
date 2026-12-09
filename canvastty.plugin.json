@@ -2,7 +2,7 @@
   "apiVersion": 2,
   "id": "telegram-digest",
   "name": "Telegram Digest",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "A home widget that shows a digest of recent posts from public Telegram channels, fetched by a plugin service.",
   "author": "tab11pm",
   "permissions": ["storage", "external:open"],
