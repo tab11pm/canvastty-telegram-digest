@@ -32,5 +32,13 @@ body { font-size: 13px; background: var(--surface); }
 .state small { display: block; font-weight: 600; margin-top: 4px; }
 .state--err { color: var(--danger); }
 .state button { margin-top: 12px; border-radius: 8px; padding: 7px 12px; background: var(--secondary); color: var(--background); font-weight: 800; font-size: 12px; cursor: pointer; }
+.state button + button { margin-left: 8px; }
+.badge { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: 99px; background: var(--surface); color: var(--muted); font-size: 11px; font-weight: 700; }
+.bubble > .badge { margin-bottom: 6px; }
+.media { position: relative; display: block; width: 100%; max-width: 360px; margin-bottom: 6px; padding: 0; border-radius: 10px; overflow: hidden; background: var(--surface); cursor: pointer; }
+.media img { display: block; width: 100%; max-height: 220px; object-fit: cover; }
+.media .badge { position: absolute; left: 8px; bottom: 8px; background: rgb(0 0 0 / .6); color: #fff; }
+.play { position: absolute; inset: 0; margin: auto; width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; background: rgb(0 0 0 / .5); color: #fff; }
+.play .icon { width: 18px; height: 18px; }
 .spin { display: inline-block; animation: r 1.2s linear infinite; }
 @keyframes r { to { transform: rotate(360deg); } }

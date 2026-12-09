@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync, existsSync } from "node:fs";
 import { mkdtemp, readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
+import { chmod, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import {
   normalizeChannel, sanitizeSettings, parseChannelPage, selectNewPosts,
@@ -40,6 +41,16 @@ test("parseChannelPage decodes text", () => {
   assert.equal(posts[2].text, "It's fine");
   assert.equal(posts[0].url, "https://t.me/durov/101");
   assert.equal(posts[0].time, "2026-12-09T05:41:00+00:00");
+  assert.equal(posts[0].media, undefined);
+  assert.deepEqual(posts[1].media, { kind: "photo", thumb: "https://cdn4.telesco.pe/file/a.jpg" });
+});
+
+test("parseChannelPage reads video duration and album size", () => {
+  const html = `<div data-post="durov/7"><time datetime="2026-12-10T07:00:00+00:00"></time>
+    <a class="tgme_widget_message_video_player grouped_media_wrap"><i class="tgme_widget_message_video_thumb" style="background-image:url('https://cdn1.telesco.pe/file/v.jpg')"></i>
+    <time class="message_video_duration js-message_video_duration">1:02</time></a>
+    <a class="tgme_widget_message_photo_wrap grouped_media_wrap" style="background-image:url('http://evil/x.jpg')"></a></div>`;
+  assert.deepEqual(parseChannelPage(html, "durov")[0].media, { kind: "video", thumb: "https://cdn1.telesco.pe/file/v.jpg", duration: "1:02", count: 2 });
 });
 
 test("parseChannelPage returns [] for a page without posts", () => {
@@ -166,14 +177,44 @@ test("runDigest throws fetch-failed when every channel is unavailable", async ()
   }), { code: "fetch-failed" });
 });
 
-test("runDigest skips the agent when every new post is media-only", async () => {
-  const media = async () => '<div data-post="durov/5"><time datetime="2026-12-10T07:00:00+00:00"></time></div>';
+test("runDigest skips the agent when new posts have neither text nor media", async () => {
+  const empty = async () => '<div data-post="durov/5"><time datetime="2026-12-10T07:00:00+00:00"></time></div>';
   const { digest } = await runDigest({
-    settings: settings(), state: { lastSeen: {} }, fetchText: media, now: NOW,
+    settings: settings(), state: { lastSeen: {} }, fetchText: empty, now: NOW,
     runAgent: async () => assert.fail("agent must not run")
   });
   assert.equal(digest.all, "");
   assert.equal(digest.channels[0].posts.length, 1);
+});
+
+test("runDigest tells the agent about media", async () => {
+  let prompt = "";
+  await runDigest({
+    settings: settings(), state: { lastSeen: { durov: 101 } }, fetchText: page, now: NOW,
+    runAgent: async (_, p) => { prompt = p; return reply; }
+  });
+  assert.match(prompt, /\[2026-12-09T18:00:00\+00:00\] \[photo\]$/m);
+});
+
+test("runDigest names why a channel is unavailable", async () => {
+  const fetchText = async (name) => {
+    if (name === "ghost") throw Object.assign(new Error("missing"), { code: "missing" });
+    if (name === "blank") return "<html></html>";
+    if (name === "offline") throw new Error("fetch failed");
+    return fixture;
+  };
+  const { digest } = await runDigest({
+    settings: settings(["durov", "ghost", "blank", "offline"]), state: { lastSeen: { durov: 101 } }, fetchText, now: NOW, runAgent: async () => reply
+  });
+  assert.deepEqual(digest.channels.slice(1).map((c) => c.reason), ["missing", "empty", "network"]);
+  await assert.rejects(runDigest({ settings: settings(["ghost", "blank"]), state: { lastSeen: {} }, fetchText, now: NOW }), { code: "channels-missing" });
+});
+
+test("runDigest rethrows a cancelled agent so yesterday's digest stays", async () => {
+  await assert.rejects(runDigest({
+    settings: settings(), state: { lastSeen: { durov: 101 } }, fetchText: page, now: NOW,
+    runAgent: async () => { throw Object.assign(new Error("cancelled"), { code: "cancelled" }); }
+  }), { code: "cancelled" });
 });
 
 test("runDigest ignores Object.prototype names", async () => {
@@ -224,7 +265,9 @@ test("service run is single-flight", async () => {
   await settle();
   release();
   await settle();
-  assert.deepEqual(events.map((e) => e.state), ["fetching", "summarizing", "idle"]);
+  assert.deepEqual(events.map((e) => e.state), ["fetching", "fetching", "summarizing", "idle"]);
+  assert.deepEqual(events[1].progress, { channel: "durov", index: 1, total: 1 });
+  assert.equal(events[2].since, NOW.toISOString());
   assert.equal(events.at(-1).digest.all, "A");
   assert.ok(existsSync(join(dataDir, "digest.json")) && existsSync(join(dataDir, "state.json")));
 });
@@ -258,6 +301,32 @@ test("tick runs once per day and records lastRunDay", async () => {
   assert.equal(events.length, runs);
 });
 
+test("service cancel aborts the agent and keeps the previous digest", async () => {
+  const { svc, events } = service(await tmp(), {
+    runAgent: (_, __, signal) => new Promise((_, reject) => signal.addEventListener("abort", () => reject(Object.assign(new Error("c"), { code: "cancelled" }))))
+  });
+  assert.deepEqual(svc.cancel(), { cancelled: false });
+  svc.run();
+  await settle();
+  assert.deepEqual(svc.cancel(), { cancelled: true });
+  await settle();
+  assert.deepEqual(events.at(-1), { state: "error", error: { code: "cancelled" }, digest: null });
+});
+
+test("runAgent maps an aborted agent to cancelled", async () => {
+  const bin = await tmp();
+  await writeFile(join(bin, "claude"), "#!/bin/sh\nsleep 5\n");
+  await chmod(join(bin, "claude"), 0o755);
+  const saved = process.env.PATH;
+  process.env.PATH = `${bin}:${saved}`;
+  try {
+    const controller = new AbortController();
+    const run = runAgent("claude", "hi", await tmp(), { signal: controller.signal });
+    controller.abort();
+    await assert.rejects(run, { code: "cancelled" });
+  } finally { process.env.PATH = saved; }
+});
+
 test("runAgent maps a missing binary", async () => {
   const saved = process.env.PATH;
   process.env.PATH = await tmp();
@@ -270,7 +339,7 @@ test("manifest is complete", () => {
   const m = JSON.parse(readFileSync("canvastty.plugin.json", "utf8"));
   assert.equal(m.apiVersion, 2);
   assert.equal(m.id, "telegram-digest");
-  assert.deepEqual(m.permissions, ["storage", "external:open"]);
+  assert.deepEqual(m.permissions, ["storage", "external:open", "network"]); // network lets the widget load post thumbnails
   assert.equal(m.settingsContribution, "settings");
   for (const e of [...m.contributions, ...m.services]) assert.ok(existsSync(e.entry), e.entry);
 });

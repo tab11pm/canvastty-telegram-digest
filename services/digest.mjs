@@ -45,6 +45,18 @@ const codePoint = (n) => (Number.isInteger(n) && n > 0 && n <= 0x10ffff ? String
 const decode = (s) => s.replace(/&(?:#x([0-9a-f]+)|#(\d+)|(amp|lt|gt|quot|nbsp));/gi, (m, hex, dec, name) =>
   hex ? codePoint(parseInt(hex, 16)) : dec ? codePoint(Number(dec)) : ENTITIES[name.toLowerCase()]);
 
+const MEDIA_KINDS = { photo_wrap: "photo", video_player: "video", document_wrap: "file", poll: "poll" };
+
+// Kind of the first media block; thumb only from the post's own photo/video, never a reply or link preview.
+function parseMedia(chunk) {
+  const kind = MEDIA_KINDS[/class="[^"]*\btgme_widget_message_(photo_wrap|video_player|document_wrap|poll)\b/.exec(chunk)?.[1]];
+  if (!kind) return undefined;
+  const thumb = /class="[^"]*\btgme_widget_message_(?:photo_wrap|video_thumb)\b[^>]*?background-image:url\('(https:\/\/[^'"]+)'\)/.exec(chunk)?.[1];
+  const duration = kind === "video" ? /message_video_duration[^>]*>\s*(\d+(?::\d+)+)/.exec(chunk)?.[1] : undefined;
+  const count = (chunk.match(/\bgrouped_media_wrap\b/g) ?? []).length;
+  return { kind, ...(thumb ? { thumb: decode(thumb) } : {}), ...(duration ? { duration } : {}), ...(count > 1 ? { count } : {}) };
+}
+
 export function parseChannelPage(html, channel) {
   const posts = [];
   for (const chunk of html.split('data-post="').slice(1)) {
@@ -55,7 +67,8 @@ export function parseChannelPage(html, channel) {
     if (!time) continue;
     const body = /class="[^"]*\bjs-message_text\b[^"]*"[^>]*>([\s\S]*?)<\/div>/.exec(chunk)?.[1] ?? "";
     const text = decode(body.replace(/<br\s*\/?>/gi, "\n").replace(/<[^>]*>/g, "")).trim().slice(0, 2000);
-    posts.push({ id, time, text, url: `https://t.me/${channel}/${id}` });
+    const media = parseMedia(chunk);
+    posts.push({ id, time, text, url: `https://t.me/${channel}/${id}`, ...(media ? { media } : {}) });
   }
   return posts.sort((a, b) => a.id - b.id);
 }
@@ -67,14 +80,17 @@ export function selectNewPosts(posts, lastSeen, nowMs) {
   return fresh.slice(-20);
 }
 
+const hasContent = (p) => Boolean(p.text || p.media);
+const mediaTag = (m) => (m ? `[${m.count ? `album of ${m.count}` : m.kind}${m.duration ? ` ${m.duration}` : ""}] ` : "");
+
 export function buildPrompt(instruction, batches) {
-  const all = batches.flatMap((b, bi) => b.posts.filter((p) => p.text).map((p) => ({ bi, p })));
+  const all = batches.flatMap((b, bi) => b.posts.filter(hasContent).map((p) => ({ bi, p })));
   const render = () => {
     const sections = batches.map((b, bi) => ({ name: b.name, mine: all.filter((e) => e.bi === bi) })).filter((s) => s.mine.length);
     return [
       instruction, RULE,
       `Use exactly these keys in "channels": ${sections.map((s) => s.name).join(", ")}`,
-      ...sections.flatMap((s) => [`@${s.name}`, ...s.mine.map((e) => `[${e.p.time}] ${e.p.text}`)])
+      ...sections.flatMap((s) => [`@${s.name}`, ...s.mine.map((e) => `[${e.p.time}] ${mediaTag(e.p.media)}${e.p.text}`.trimEnd())])
     ].join("\n");
   };
   let prompt = render();
@@ -130,10 +146,10 @@ export const agentCommand = (provider) => AGENTS[provider];
 
 const codeError = (code, detail) => Object.assign(new Error(detail ?? code), { code, detail });
 
-export function runAgent(provider, prompt, cwd, timeoutMs = 300_000) {
+export function runAgent(provider, prompt, cwd, { timeoutMs = 300_000, signal } = {}) {
   const { command, args } = agentCommand(provider);
   return new Promise((resolve, reject) => {
-    const child = spawn(command, args, { cwd, stdio: ["pipe", "pipe", "pipe"] });
+    const child = spawn(command, args, { cwd, stdio: ["pipe", "pipe", "pipe"], signal });
     let out = "";
     let err = "";
     const timer = setTimeout(() => { child.kill("SIGKILL"); reject(codeError("agent-failed", "timeout")); }, timeoutMs);
@@ -141,7 +157,8 @@ export function runAgent(provider, prompt, cwd, timeoutMs = 300_000) {
     child.stdout.on("data", (d) => { out += d; });
     child.stderr.on("data", (d) => { err += d; });
     child.stdin.on("error", () => {}); // the agent may exit before reading the prompt; close reports why
-    child.on("error", (e) => fail(e.code === "ENOENT" ? codeError("agent-missing") : codeError("agent-failed", e.message)));
+    child.on("error", (e) => fail(e.name === "AbortError" ? codeError("cancelled")
+      : e.code === "ENOENT" ? codeError("agent-missing") : codeError("agent-failed", e.message)));
     child.on("close", (code) => {
       clearTimeout(timer);
       if (code === 0) resolve(out);
@@ -152,7 +169,8 @@ export function runAgent(provider, prompt, cwd, timeoutMs = 300_000) {
 }
 
 export async function fetchChannelHtml(name) {
-  const res = await fetch(`https://t.me/s/${name}`, { signal: AbortSignal.timeout(20_000) });
+  const res = await fetch(`https://t.me/s/${name}`, { signal: AbortSignal.timeout(20_000), redirect: "manual" });
+  if (res.status >= 300 && res.status < 400) throw codeError("missing"); // t.me redirects channels without a public preview
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
   return res.text();
 }
@@ -164,20 +182,24 @@ export async function runDigest({ settings, state, fetchText, runAgent: agent, n
   const newest = {};
   for (const name of settings.channels) {
     let posts = [];
-    try { posts = parseChannelPage(await fetchText(name), name); } catch { /* unavailable below */ }
-    if (!posts.length) { channels.push({ name, unavailable: true, posts: [] }); continue; }
+    let reason = "empty";
+    try { posts = parseChannelPage(await fetchText(name), name); } catch (e) { reason = e.code === "missing" ? "missing" : "network"; }
+    if (!posts.length) { channels.push({ name, unavailable: true, reason, posts: [] }); continue; }
     newest[name] = posts.at(-1).id;
     channels.push({ name, posts: selectNewPosts(posts, Object.hasOwn(state.lastSeen ?? {}, name) ? state.lastSeen[name] : undefined, now.getTime()) });
   }
-  if (channels.every((c) => c.unavailable)) throw codeError("fetch-failed"); // keep yesterday's digest
+  if (channels.every((c) => c.unavailable)) { // keep yesterday's digest
+    throw codeError(channels.some((c) => c.reason === "network") ? "fetch-failed" : "channels-missing");
+  }
   const digest = { createdAt: now.toISOString(), provider: settings.provider, all: "", channels };
   const fresh = channels.filter((c) => c.posts.length);
-  if (fresh.some((c) => c.posts.some((p) => p.text))) {
+  if (fresh.some((c) => c.posts.some(hasContent))) {
     try {
       const reply = parseAgentReply(await agent(settings.provider, buildPrompt(settings.instruction, fresh)), fresh.map((c) => c.name));
       digest.all = reply.all;
       for (const c of fresh) if (Object.hasOwn(reply.channels, c.name)) c.summary = reply.channels[c.name];
     } catch (e) {
+      if (e.code === "cancelled") throw e; // keep yesterday's digest
       delete digest.all;
       digest.error = { code: e.code ?? "agent-failed", ...(e.detail ? { detail: e.detail } : {}) };
       fitFrame(digest);
@@ -199,23 +221,34 @@ export function createDigestService({ dataDir, readSettings, fetchText, runAgent
   const readState = () => read("state.json", { lastSeen: {} });
   let status = null;
   let running = false;
+  let controller = null;
   const current = async () => (status ??= { state: "idle", digest: await read("digest.json", null) });
   const set = (next) => { status = next; emit(next); };
 
   async function execute() {
     const { digest: previous } = await current();
+    const { signal } = (controller = new AbortController());
     set({ state: "fetching", digest: previous });
     try {
+      const settings = await readSettings();
+      let index = 0;
       const result = await runDigest({
-        settings: await readSettings(), state: await readState(), fetchText, now: now(),
-        runAgent: (provider, prompt) => { set({ state: "summarizing", digest: previous }); return agent(provider, prompt); }
+        settings, state: await readState(), now: now(),
+        fetchText: (name) => {
+          set({ state: "fetching", digest: previous, progress: { channel: name, index: ++index, total: settings.channels.length } });
+          return fetchText(name);
+        },
+        runAgent: (provider, prompt) => {
+          set({ state: "summarizing", digest: previous, since: now().toISOString() });
+          return agent(provider, prompt, signal);
+        }
       });
       await write("digest.json", result.digest);
       await write("state.json", result.state);
       set({ state: "idle", digest: result.digest });
     } catch (e) {
       set({ state: "error", error: { code: e.code ?? "error", ...(e.detail ? { detail: e.detail } : {}) }, digest: previous });
-    } finally { running = false; }
+    } finally { running = false; controller = null; }
   }
 
   return {
@@ -225,6 +258,10 @@ export function createDigestService({ dataDir, readSettings, fetchText, runAgent
       running = true;
       execute();
       return { started: true };
+    },
+    cancel() {
+      controller?.abort();
+      return { cancelled: Boolean(controller) };
     },
     // Returns the promise so callers (and tests) can wait; the host ignores it.
     async tick() {
@@ -252,6 +289,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     if (!service) throw new Error("not initialized");
     if (method === "status") return service.status();
     if (method === "run") return service.run();
+    if (method === "cancel") return service.cancel();
     throw new Error(`Unknown method: ${method}`);
   };
 
@@ -264,7 +302,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
         dataDir,
         readSettings: async () => sanitizeSettings(await callHost("storage.get", { key: "settings" }), locale),
         fetchText: fetchChannelHtml,
-        runAgent: (provider, prompt) => runAgent(provider, prompt, dataDir),
+        runAgent: (provider, prompt, signal) => runAgent(provider, prompt, dataDir, { signal }),
         emit: (s) => send({ method: "event", params: { event: "state", data: s } })
       });
       setInterval(() => service.tick(), 60_000);

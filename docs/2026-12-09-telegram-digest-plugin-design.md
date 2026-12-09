@@ -58,7 +58,7 @@ services/digest.mjs        service: schedule, fetch, parse, summarise — ONE fi
 
 The service entry must be a single bundled file and the trust check hashes only the entry (`docs/plugins.md`, `PluginServiceSupervisor.ts`), so no local imports and no build step (call). `digest.mjs` exports its pure helpers (parser, channel normalisation, new-post selection) and starts the JSON-RPC loop only when run as the entry (guard on `process.argv[1]`), so tests import it without starting the loop.
 
-Manifest: `id: "telegram-digest"`, `permissions: ["storage", "external:open"]` (`external:open` for the per-post "t.me ↗" link in the system browser), one service `digest`, contributions: `home-widget` `digest` (`defaultSize` 12 × 4 columns × rows — full HOME width, one row taller than the top tiles; the person places it under the clock in Edit HOME, the dock moves down), `canvas-app` `settings` (`defaultSize` 520 × 560, `minSize` 360 × 360), `settingsContribution: "settings"`.
+Manifest: `id: "telegram-digest"`, `permissions: ["storage", "external:open", "network"]` (`external:open` for the per-post "t.me ↗" link in the system browser, `network` so the widget may load post thumbnails from Telegram's CDN), one service `digest`, contributions: `home-widget` `digest` (`defaultSize` 12 × 4 columns × rows — full HOME width, one row taller than the top tiles; the person places it under the clock in Edit HOME, the dock moves down), `canvas-app` `settings` (`defaultSize` 520 × 560, `minSize` 360 × 360), `settingsContribution: "settings"`.
 
 ### Settings (plugin storage, key `settings`)
 
