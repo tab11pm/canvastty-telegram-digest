@@ -97,8 +97,8 @@ $("channel").addEventListener("input", () => { $("error").textContent = ""; });
 $("instruction").addEventListener("input", () => { instructionTouched = true; });
 for (const r of document.querySelectorAll('input[name="provider"]')) r.addEventListener("change", showHint);
 
-$("form").addEventListener("submit", async (e) => {
-  e.preventDefault();
+// The host frame is sandboxed without allow-forms, so a form submit never fires.
+$("save").addEventListener("click", async () => {
   if ($("save").disabled) return;
   const settings = {
     channels,

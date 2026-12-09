@@ -10,7 +10,7 @@
   <script src="settings.js" defer></script>
 </head>
 <body>
-  <form class="surface settings" id="form" novalidate>
+  <main class="surface settings">
     <section class="panel">
       <p class="eyebrow" id="h-channels"></p>
       <ul class="list" id="list"></ul>
@@ -42,9 +42,9 @@
       <textarea id="instruction" rows="3" maxlength="500"></textarea>
     </section>
     <div class="row">
-      <button type="submit" id="save" disabled></button>
+      <button type="button" id="save" disabled></button>
       <span class="state-message" id="status" role="status"></span>
     </div>
-  </form>
+  </main>
 </body>
 </html>

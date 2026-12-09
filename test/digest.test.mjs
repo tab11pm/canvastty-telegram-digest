@@ -274,3 +274,8 @@ test("manifest is complete", () => {
   assert.equal(m.settingsContribution, "settings");
   for (const e of [...m.contributions, ...m.services]) assert.ok(existsSync(e.entry), e.entry);
 });
+
+test("surfaces do not rely on form submission", () => {
+  // CanvasTTY frames are sandboxed with allow-scripts only, which blocks form submit.
+  for (const f of ["apps/settings.html", "widgets/digest.html"]) assert.doesNotMatch(readFileSync(f, "utf8"), /<form\b|type="submit"/, f);
+});
