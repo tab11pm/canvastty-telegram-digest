@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Telegram-выжимка — что сделано</title>
+<style>
+  :root { --bg:#f7f6f1; --card:#fff; --text:#22212b; --muted:#6b6a75; --accent:#5b6cf0; --ok:#2f9e6a; --warn:#c7801a; --bad:#c94a4a; --line:#e3e1d8; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#171a24; --card:#22263a; --text:#f1f0ea; --muted:#a3a2ad; --line:#353a52; } }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font:16px/1.55 system-ui, sans-serif; }
+  main { max-width:880px; margin:0 auto; padding:24px 16px 64px; }
+  h1 { font-size:28px; margin:0 0 4px; } h2 { margin-top:40px; font-size:21px; }
+  .sub { color:var(--muted); margin:0 0 24px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:16px 18px; margin:14px 0; }
+  .tag { display:inline-block; font-size:12px; font-weight:700; padding:2px 8px; border-radius:99px; color:#fff; }
+  .ok{background:var(--ok)} .warn{background:var(--warn)} .bad{background:var(--bad)}
+  svg { width:100%; height:auto; display:block; }
+  svg text { fill:var(--text); font:13px system-ui, sans-serif; }
+  svg .muted { fill:var(--muted); font-size:11px; }
+  code { background:rgba(127,127,127,.15); padding:1px 5px; border-radius:4px; font-size:14px; }
+  li { margin:6px 0; }
+  table { border-collapse:collapse; width:100%; font-size:15px; }
+  td, th { border-bottom:1px solid var(--line); padding:8px 6px; text-align:left; vertical-align:top; }
+</style>
+</head>
+<body>
+<main>
+<h1>Telegram-выжимка для CanvasTTY</h1>
+<p class="sub">Отчёт о выполнении плана <code>docs/2026-12-09-telegram-digest-plugin.md</code> · 9 декабря 2026</p>
+
+<div class="card">
+  <b>Коротко.</b> Плагин написан полностью: сервис, виджет HOME, окно настроек, манифест, README и лицензия. 25 автотестов проходят. Каждую задачу проверял отдельный рецензент, а в конце весь код проверил ещё один, самый сильный, рецензент. Найденные ошибки исправлены.
+  <br><br><b>Не сделано, нужны вы:</b> публикация на GitHub, проверка Codex вне песочницы и ручные проверки в самом приложении.
+</div>
+
+<h2>Как это работает — метафора «почтальон и секретарь»</h2>
+<p>Сервис — это почтальон. Раз в день или по кнопке ⟳ он обходит публичные страницы каналов <code>t.me/s/имя</code> и забирает новые письма (посты). Потом отдаёт пачку секретарю (Claude или Codex на вашей подписке), а тот пишет короткую выжимку. Виджет — это доска на стене. Он показывает только то, что почтальон реально принёс, и ничего не додумывает.</p>
+<svg viewBox="0 0 840 230" role="img" aria-label="Схема: t.me → сервис → агент → digest.json → виджет">
+  <defs><marker id="a" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="#5b6cf0"/></marker></defs>
+  <g stroke="#5b6cf0" stroke-width="2" fill="none">
+    <rect x="10" y="40" width="130" height="70" rx="12"/>
+    <rect x="200" y="40" width="170" height="70" rx="12"/>
+    <rect x="440" y="10" width="170" height="60" rx="12"/>
+    <rect x="440" y="100" width="170" height="60" rx="12"/>
+    <rect x="670" y="40" width="160" height="70" rx="12"/>
+    <path d="M140 75 H195" marker-end="url(#a)"/>
+    <path d="M370 62 L435 42" marker-end="url(#a)"/>
+    <path d="M435 52 L372 70" marker-end="url(#a)" stroke-dasharray="4 4"/>
+    <path d="M370 92 L435 128" marker-end="url(#a)"/>
+    <path d="M610 130 L665 92" marker-end="url(#a)"/>
+    <path d="M750 110 V180 H285 V115" marker-end="url(#a)" stroke-dasharray="4 4"/>
+  </g>
+  <text x="75" y="72" text-anchor="middle">t.me/s/канал</text><text class="muted" x="75" y="92" text-anchor="middle">публичная страница</text>
+  <text x="285" y="72" text-anchor="middle">Сервис digest.mjs</text><text class="muted" x="285" y="92" text-anchor="middle">почтальон: забрать, разобрать</text>
+  <text x="525" y="38" text-anchor="middle">claude -p / codex exec</text><text class="muted" x="525" y="56" text-anchor="middle">секретарь, без инструментов</text>
+  <text x="525" y="128" text-anchor="middle">digest.json + state.json</text><text class="muted" x="525" y="146" text-anchor="middle">в папке данных плагина</text>
+  <text x="750" y="72" text-anchor="middle">Виджет HOME 12×4</text><text class="muted" x="750" y="92" text-anchor="middle">«мини-Telegram»</text>
+  <text class="muted" x="520" y="200" text-anchor="middle">кнопка ⟳ → run (ответ сразу); прогресс и результат приходят событием state</text>
+</svg>
+
+<h2>Что лежит в репозитории</h2>
+<table>
+  <tr><th>Файл</th><th>Что делает</th></tr>
+  <tr><td><code>services/digest.mjs</code></td><td>Один файл без локальных импортов, как требует проверка доверия CanvasTTY. Делает разбор страниц, выбор новых постов, промпт для агента, запуск агента, расписание и JSON-RPC.</td></tr>
+  <tr><td><code>widgets/digest.*</code></td><td>Виджет: слева список каналов, справа выжимка и посты, у каждого поста кнопка «t.me ↗».</td></tr>
+  <tr><td><code>apps/settings.*</code></td><td>Настройки: каналы, выбор агента, расписание, инструкция, кнопка «Сохранить».</td></tr>
+  <tr><td><code>canvastty.plugin.json</code>, <code>shared/plugin.css</code></td><td>Манифест (его принял настоящий валидатор CanvasTTY) и палитры из studio-kit.</td></tr>
+  <tr><td><code>test/digest.test.mjs</code></td><td>25 тестов, <code>npm test</code>.</td></tr>
+</table>
+
+<h2>Что проверено на самом деле</h2>
+<ul>
+  <li><span class="tag ok">да</span> Парсер на живой странице <code>t.me/s/durov</code>: 20 постов, чистый текст, ни одного пустого.</li>
+  <li><span class="tag ok">да</span> Настоящая команда <code>claude -p --tools "" …</code> вернула JSON, все флаги существуют.</li>
+  <li><span class="tag ok">да</span> Манифест принят функцией <code>validatePluginManifest</code> из CanvasTTY.</li>
+  <li><span class="tag warn">нет</span> Codex: флаги есть в <code>--help</code>, но запустить его в песочнице нельзя, потому что <code>~/.codex</code> там только для чтения.</li>
+  <li><span class="tag warn">нет</span> Виджет и настройки ни разу не открывались в приложении. Их проверяли только чтением кода.</li>
+</ul>
+
+<h2>Что поймали рецензенты и что исправлено</h2>
+<ol>
+  <li>Если модель ответит с ключом <code>"@durov"</code>, выжимка канала молча терялась. Теперь в промпте перечислены точные ключи, а разбор понимает <code>@</code> и любой регистр.</li>
+  <li>Большая выжимка (20 каналов × 20 постов кириллицей) превышала лимит хоста в 1 МБ, и виджет зависал. Теперь самые старые посты отбрасываются, пока размер больше 800 КБ.</li>
+  <li>До первого запуска виджет писал «Каналов пока нет», хотя каналы были. Теперь он пишет «Выжимки ещё нет — нажмите ⟳».</li>
+  <li>Если сети нет и все каналы недоступны, вчерашняя выжимка затиралась надписью «Новых постов нет». Теперь сервис сообщает об ошибке «проверьте сеть», а старая выжимка остаётся.</li>
+  <li>Если настройки не загрузились, «Сохранить» стирало ваши каналы. Теперь кнопка заблокирована, пока загрузка не пройдёт.</li>
+  <li>Мелочи: агент не вызывается, если в новых постах нет текста; каналы с именами вроде <code>constructor</code> теперь работают; у кнопок ⟳ и ⚙ есть подписи для экранного диктора; числа склоняются правильно («1 новый»).</li>
+  <li>Раньше текстовый блок поста находился только по точному атрибуту <code>class</code>. Теперь его находит класс <code>js-message_text</code>, даже если у элемента есть другие классы, а превью ответа не попадает в текст.</li>
+  <li>В виджете в списке каналов вместо самого нового поста показывался самый старый. Исправлено.</li>
+</ol>
+
+<h2>Что сделать вам</h2>
+<div class="card">
+<ol>
+  <li><b>Codex проверен</b>: <code>codex exec … -c 'mcp_servers={}' -</code> печатает в stdout только JSON, exit 0. Остаётся проверить, что без <code>2  <li><b>Проверить Codex</b> (вне песочницы):<br><code>echo 'Answer with JSON only: {"all":"ok","channels":{}}' | codex exec --sandbox read-only --ignore-user-config --ignore-rules --ephemeral --skip-git-repo-check -</code></li>gt;/dev/null</code> нет строк <code>ERROR rmcp</code>.</li>
+  <li><b>Опубликовать</b> (публичный репозиторий; скажите — я сделаю):<br><code>gh repo create tab11pm/canvastty-telegram-digest --public --source . --push</code></li>
+  <li><b>Установить</b>: Настройки → Плагины → URL репозитория. Затем доверить: Настройки → Агенты → Нативный код расширений. Затем добавить виджет: Оформление → Состав HOME, под часами, 12 × 4.</li>
+  <li><b>Ручные проверки</b>, шаги из плана: Task 4 Step 2, Task 5 Step 2 и Task 6 Step 4.</li>
+  <li><b>Убрать документы из CanvasTTY</b>. Спека, макет и план скопированы сюда в <code>docs/</code>, а оригиналы в <code>~/Projects/CanvasTTY/docs/superpowers/</code> не удалены: это другой репозиторий, и песочница не даёт туда писать.</li>
+</ol>
+</div>
+
+<h2>Проверьте эти решения — я принял их сам</h2>
+<table>
+  <tr><th>Решение</th><th>Почему</th><th>Чем плохо, если неверно</th></tr>
+  <tr><td>Ошибки передаются кодами <code>{code, detail}</code>, а не текстом <code>message</code>, как было в спеке.</td><td>Перевод — работа виджета; так написано в плане.</td><td>Почти ничем.</td></tr>
+  <tr><td>Если новых постов нет, сервис не пишет никакого текста, а «Новых постов нет» показывает виджет.</td><td>Сервис не должен выдумывать текст.</td><td>Почти ничем.</td></tr>
+  <tr><td>В фикстуре у постов разное время.</td><td>Иначе тест «последние 24 часа» ничего не проверял бы.</td><td>Ничем.</td></tr>
+  <tr><td>В задаче манифеста созданы заглушки страниц, которые потом заменены.</td><td>Тест манифеста требует, чтобы все файлы существовали.</td><td>Ничем.</td></tr>
+  <tr><td>Статус «summarizing» отправляет обёртка вокруг вызова агента, а <code>tick</code> сам сохраняет <code>lastRunDay</code>.</td><td>Так <code>runDigest</code> остаётся чистой функцией, а расписание не теряет день.</td><td>Код немного сложнее.</td></tr>
+  <tr><td>Проверяется только <code>npm test</code>, без typecheck и build из спеки.</td><td>В проекте нет сборки.</td><td>Ничем.</td></tr>
+  <tr><td>Пока идёт выжимка, ⟳ остаётся заблокированной.</td><td>Так требует спека.</td><td>Если сервис перезапустится посреди прогона, ⟳ останется серой до перезагрузки виджета.</td></tr>
+  <tr><td>Посты в промпте не упакованы в JSON-массив.</td><td>У Claude нет инструментов, у Codex — только чтение файлов.</td><td>Специально написанный пост может исказить выжимку.</td></tr>
+  <tr><td>Если по расписанию сети не было, автоматического повтора в тот день нет.</td><td>Так проще: расписание срабатывает раз в день.</td><td>В такой день выжимку придётся запустить кнопкой ⟳.</td></tr>
+  <tr><td>Процесс агента не убивается явно при остановке сервиса.</td><td>На Linux и macOS хост убивает всю группу процессов.</td><td>На Windows агент может доработать до 5 минут сиротой.</td></tr>
+  <tr><td>Публикацию, push и ручные проверки я отложил до вашего решения.</td><td>Это действия наружу.</td><td>Ничем, просто ждёт вас.</td></tr>
+</table>
+
+<h2>Оставлено как мелочи (не мешает публикации)</h2>
+<ul>
+  <li>Таймаут агента и ненулевой код выхода не покрыты тестами.</li>
+  <li>Узкая гонка между <code>tick</code> и ручным запуском может дать одну лишнюю выжимку.</li>
+  <li>Надпись «Сохранено» не исчезает после новых правок.</li>
+  <li>README не перечисляет лимиты 2000 символов на пост и 60 000 на промпт.</li>
+  <li>Не проверено, есть ли у Codex встроенный веб-поиск. Если есть, его стоит выключить через <code>-c</code>.</li>
+</ul>
+</main>
+</body>
+</html>

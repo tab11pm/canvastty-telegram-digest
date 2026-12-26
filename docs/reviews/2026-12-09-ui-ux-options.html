@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Telegram-выжимка — варианты UI/UX</title>
+<style>
+  :root { --bg:#f7f6f1; --card:#fff; --text:#22212b; --muted:#6b6a75; --accent:#5b6cf0; --ok:#2f9e6a; --warn:#c7801a; --bad:#c94a4a; --line:#e3e1d8; --bub:#eef0fe; --img:#c9cfe8; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#171a24; --card:#22263a; --text:#f1f0ea; --muted:#a3a2ad; --line:#353a52; --bub:#2b3150; --img:#3c4568; } }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font:16px/1.55 system-ui, sans-serif; }
+  main { max-width:880px; margin:0 auto; padding:24px 16px 64px; }
+  h1 { font-size:28px; margin:0 0 4px; } h2 { margin-top:40px; font-size:21px; } h3 { margin:0 0 6px; font-size:17px; }
+  .sub { color:var(--muted); margin:0 0 24px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:16px 18px; margin:14px 0; }
+  .tag { display:inline-block; font-size:12px; font-weight:700; padding:2px 8px; border-radius:99px; color:#fff; vertical-align:middle; }
+  .ok{background:var(--ok)} .warn{background:var(--warn)} .bad{background:var(--bad)} .acc{background:var(--accent)}
+  .grid { display:grid; grid-template-columns:repeat(auto-fit, minmax(240px, 1fr)); gap:14px; }
+  .grid .card { margin:0; }
+  svg { width:100%; height:auto; display:block; margin:10px 0; }
+  svg text { fill:var(--text); font:13px system-ui, sans-serif; }
+  svg .muted { fill:var(--muted); font-size:11px; }
+  svg .bub { fill:var(--bub); } svg .img { fill:var(--img); } svg .line { stroke:var(--line); }
+  code { background:rgba(127,127,127,.15); padding:1px 5px; border-radius:4px; font-size:14px; }
+  li { margin:6px 0; }
+  .meta { color:var(--muted); font-size:14px; }
+  .pick { border:2px solid var(--accent); }
+  .check { border-left:4px solid var(--warn); }
+</style>
+</head>
+<body>
+<main>
+<h1>Варианты улучшений UI/UX</h1>
+<p class="sub">Три направления: фото и видео в постах, ожидание (загрузка), ошибки. Рамкой <span class="tag acc">выделены</span> пункты, которые я советую сделать первыми.</p>
+
+<div class="card">
+  <h3>Коротко: как сейчас</h3>
+  <ul>
+    <li>Парсер (<code>parseChannelPage</code>) берёт из поста только текст. Пост с одной картинкой превращается в «(медиа без текста)».</li>
+    <li>Пока идёт обновление, виджет пишет одну строку: «Делаю выжимку…». Каналы грузятся по одному, до 20 секунд каждый, агент может думать до 5 минут, и отменить это нельзя.</li>
+    <li>Любая беда с каналом выглядит как «недоступен». Повторить попытку можно только кнопкой «Обновить» в углу.</li>
+  </ul>
+</div>
+
+<h2>1. Фото и видео</h2>
+<p>Метафора: сейчас мы пересказываем журнал, вырезав из него все картинки. Подписи остались, а то, о чём они, пропало.</p>
+
+<svg viewBox="0 0 760 230" role="img" aria-label="Сравнение: пост сейчас и пост с превью медиа">
+  <text x="20" y="22" font-weight="700">Сейчас</text>
+  <rect class="bub" x="20" y="34" width="320" height="60" rx="12"/>
+  <text x="36" y="62">(медиа без текста)</text>
+  <text class="muted" x="36" y="82">14:02 · t.me ↗</text>
+
+  <text x="400" y="22" font-weight="700">Вариант A + C</text>
+  <rect class="bub" x="400" y="34" width="340" height="186" rx="12"/>
+  <rect class="img" x="412" y="46" width="316" height="110" rx="8"/>
+  <circle cx="570" cy="101" r="22" fill="rgba(0,0,0,.45)"/>
+  <polygon points="563,89 563,113 583,101" fill="#fff"/>
+  <rect x="420" y="128" width="92" height="22" rx="11" fill="rgba(0,0,0,.55)"/>
+  <text x="430" y="144" style="fill:#fff">🎬 видео 0:42</text>
+  <text x="416" y="180">Запуск новой версии</text>
+  <text class="muted" x="416" y="204">14:02 · t.me ↗</text>
+</svg>
+
+<div class="grid">
+  <div class="card pick"><h3>A. Миниатюра <span class="tag acc">совет</span></h3>
+    На странице <code>t.me/s/канал</code> у фото и видео уже есть ссылка на картинку-превью. Достаём её и показываем в пузыре. Поверх видео рисуем ▶. Клик открывает пост в Telegram.</div>
+  <div class="card"><h3>B. Альбомы</h3>
+    Если в посте несколько фото, показываем сетку из 2–4 штук с плашкой «+N». Делать после A.</div>
+  <div class="card pick"><h3>C. Бейдж типа <span class="tag acc">совет</span></h3>
+    📷 фото, 🎬 видео 0:42, 📎 файл, 📊 опрос. Картинки грузить не нужно, поэтому бейдж работает, даже если хост их запретит.</div>
+  <div class="card pick"><h3>D. Медиа для агента <span class="tag acc">совет</span></h3>
+    В промпт идёт пометка вида «[фото]» или «[видео 0:42]». Тогда выжимка сможет сказать «канал выложил видео с запуска», а не промолчит.</div>
+  <div class="card"><h3>E. Плеер прямо в виджете <span class="tag bad">не советую</span></h3>
+    Ссылки на видео у Telegram быстро протухают, а файлы тяжёлые. Много работы ради редкого сценария.</div>
+</div>
+
+<h2>2. Ожидание</h2>
+<p>Метафора: сейчас это лифт без табло. Едет, но непонятно, на каком он этаже и сколько ещё ждать.</p>
+
+<svg viewBox="0 0 760 120" role="img" aria-label="Шаги прогресса обновления">
+  <line class="line" x1="60" y1="50" x2="700" y2="50" stroke-width="4"/>
+  <line x1="60" y1="50" x2="330" y2="50" stroke="var(--accent)" stroke-width="4"/>
+  <circle cx="60" cy="50" r="14" fill="var(--ok)"/><text x="54" y="55" style="fill:#fff">✓</text>
+  <circle cx="330" cy="50" r="14" fill="var(--accent)"/><text x="325" y="55" style="fill:#fff">2</text>
+  <circle cx="700" cy="50" r="14" class="img"/><text x="695" y="55">3</text>
+  <text x="20" y="90">Старт</text>
+  <text x="250" y="90">Загружаю @durov (2/5)</text>
+  <text x="610" y="90">Агент пишет… 0:37</text>
+  <text class="muted" x="610" y="108">[ Отмена ]</text>
+</svg>
+
+<div class="grid">
+  <div class="card pick"><h3>F. Прогресс по шагам <span class="tag acc">совет</span></h3>
+    Сервис сообщает, какой канал он сейчас грузит и сколько осталось, а потом сколько секунд уже думает агент.</div>
+  <div class="card"><h3>G. Скелетон</h3>
+    Пока ничего не загружено, вместо слова «Загрузка…» показываем серые заготовки чатов и пузырей.</div>
+  <div class="card pick"><h3>H. Кнопка «Отмена» <span class="tag acc">совет</span></h3>
+    Останавливает агента, если он завис. Прошлая выжимка остаётся на экране.</div>
+  <div class="card"><h3>I. Тонкая полоска сверху</h3>
+    Старая выжимка видна и сейчас, во время обновления. Можно заменить блок «Делаю выжимку…» узкой полоской над лентой, чтобы он не толкал контент вниз.</div>
+</div>
+
+<h2>3. Ошибки</h2>
+<p>Метафора: сейчас врач на любую жалобу говорит «вы больны». Нужно назвать причину и сказать, что делать дальше.</p>
+
+<svg viewBox="0 0 760 120" role="img" aria-label="Блок ошибки с причиной и кнопкой Повторить">
+  <rect x="20" y="16" width="720" height="88" rx="12" fill="none" stroke="var(--bad)" stroke-width="2"/>
+  <text x="40" y="46" font-weight="700">@secret_channel — канал не найден или закрыт</text>
+  <text class="muted" x="40" y="68">Telegram ответил 404. Проверьте имя в настройках.</text>
+  <rect x="520" y="72" width="96" height="24" rx="12" fill="var(--accent)"/><text x="538" y="89" style="fill:#fff">Повторить</text>
+  <rect x="626" y="72" width="100" height="24" rx="12" fill="none" stroke="var(--accent)"/><text x="638" y="89">Настройки</text>
+</svg>
+
+<div class="grid">
+  <div class="card pick"><h3>J. Причина в словах <span class="tag acc">совет</span></h3>
+    Различаем три случая: «канал не найден» (404), «нет сети или таймаут» и «канал есть, но постов нет».</div>
+  <div class="card pick"><h3>K. Кнопки действия <span class="tag acc">совет</span></h3>
+    «Повторить» в каждом блоке ошибки. Для «агент не найден в PATH» и «канал не найден» ещё и «Открыть настройки».</div>
+  <div class="card"><h3>L. Автоповтор сети</h3>
+    Одна-две повторные попытки с паузой, прежде чем объявить канал недоступным. Спасает от случайных сбоев.</div>
+  <div class="card"><h3>M. «Подробнее»</h3>
+    Длинный текст ошибки агента прячем под ссылку, чтобы он не ломал вёрстку.</div>
+</div>
+
+<h2>Что советую сделать первым</h2>
+<div class="card">
+  <p><b>A + C + D</b> (медиа), <b>F + H</b> (ожидание), <b>J + K</b> (ошибки).</p>
+  <p class="meta">Где менять: <code>services/digest.mjs</code> (парсер, промпт, события прогресса, отмена, причины ошибок) и <code>widgets/digest.js</code> / <code>digest.css</code> (отрисовка). Новые зависимости не нужны. Тесты: дописать случаи в <code>test/digest.test.mjs</code> и, возможно, добавить пост с видео в фикстуру.</p>
+</div>
+
+<h2>Проверьте эти решения (я принял их сам)</h2>
+<div class="card check">
+  <ul>
+    <li><b>Картинки грузятся напрямую с CDN Telegram.</b> Я не проверял, пускает ли хост CanvasTTY в виджет картинки с чужих доменов. Если не пускает, A и B потребуют пересылки картинок через сервис, а без неё останется только C.</li>
+    <li><b>Плеер видео (E) не делаем.</b> Только превью и переход в Telegram.</li>
+    <li><b>Отмена (H) только для агента.</b> Загрузку каналов не прерываем, она и так ограничена 20 секундами на канал.</li>
+    <li><b>Автоповтор (L) не в первом шаге.</b> С ним обновление при плохой сети будет дольше.</li>
+    <li><b>Пометки о медиа идут в промпт (D).</b> Промпт станет немного длиннее, а агент начнёт упоминать медиа в выжимке. Это меняет её тон.</li>
+  </ul>
+</div>
+</main>
+</body>
+</html>

@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Telegram-выжимка — медиа, ожидание, ошибки</title>
+<style>
+  :root { --bg:#f7f6f1; --card:#fff; --text:#22212b; --muted:#6b6a75; --accent:#5b6cf0; --ok:#2f9e6a; --warn:#c7801a; --bad:#c94a4a; --line:#e3e1d8; --bub:#eef0fe; --img:#c9cfe8; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#171a24; --card:#22263a; --text:#f1f0ea; --muted:#a3a2ad; --line:#353a52; --bub:#2b3150; --img:#3c4568; } }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font:16px/1.55 system-ui, sans-serif; }
+  main { max-width:880px; margin:0 auto; padding:24px 16px 64px; }
+  h1 { font-size:28px; margin:0 0 4px; } h2 { margin-top:40px; font-size:21px; }
+  .sub { color:var(--muted); margin:0 0 24px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:16px 18px; margin:14px 0; }
+  .check { border-left:4px solid var(--warn); }
+  svg { width:100%; height:auto; display:block; margin:10px 0; }
+  svg text { fill:var(--text); font:13px system-ui, sans-serif; }
+  svg .muted { fill:var(--muted); font-size:11px; }
+  svg .box { fill:var(--card); stroke:var(--line); } svg .img { fill:var(--img); }
+  code { background:rgba(127,127,127,.15); padding:1px 5px; border-radius:4px; font-size:14px; }
+  li { margin:6px 0; }
+</style>
+</head>
+<body>
+<main>
+<h1>Что сделано: медиа, ожидание, ошибки</h1>
+<p class="sub">Пункты A + C + D, F + H, J + K из файла с вариантами. Тесты: 32 из 32 проходят.</p>
+
+<h2>Как теперь идут данные</h2>
+<p>Метафора: сервис — это курьер. Раньше он привозил только письма и молча выбрасывал фотографии. Теперь он кладёт в коробку и подписи к фото («фото», «видео 0:42», «альбом из 6»), звонит с дороги («еду ко второму адресу из пяти») и честно говорит, почему не доехал.</p>
+<svg viewBox="0 0 760 170" role="img" aria-label="Схема: страница t.me → сервис → виджет и агент">
+  <rect class="box" x="10" y="40" width="170" height="80" rx="10"/>
+  <text x="26" y="70" font-weight="700">t.me/s/канал</text>
+  <text class="muted" x="26" y="92">HTML-страница канала</text>
+  <text class="muted" x="26" y="108">302 → канал закрыт</text>
+  <line x1="180" y1="80" x2="270" y2="80" stroke="var(--accent)" stroke-width="2"/>
+  <rect class="box" x="270" y="20" width="210" height="120" rx="10"/>
+  <text x="286" y="48" font-weight="700">Сервис digest.mjs</text>
+  <text class="muted" x="286" y="70">parseMedia: вид, превью, длительность</text>
+  <text class="muted" x="286" y="88">progress: канал 2 из 5</text>
+  <text class="muted" x="286" y="106">reason: missing / network / empty</text>
+  <text class="muted" x="286" y="124">cancel: остановить агента</text>
+  <line x1="480" y1="60" x2="570" y2="40" stroke="var(--accent)" stroke-width="2"/>
+  <line x1="480" y1="100" x2="570" y2="120" stroke="var(--accent)" stroke-width="2"/>
+  <rect class="box" x="570" y="10" width="180" height="60" rx="10"/>
+  <text x="586" y="36" font-weight="700">Агент</text>
+  <text class="muted" x="586" y="56">видит «[photo]», «[video 0:42]»</text>
+  <rect class="box" x="570" y="90" width="180" height="60" rx="10"/>
+  <text x="586" y="116" font-weight="700">Виджет</text>
+  <text class="muted" x="586" y="136">превью, бейджи, кнопки</text>
+</svg>
+
+<h2>Что изменилось</h2>
+<div class="card">
+  <ul>
+    <li><b>A. Превью.</b> Пост с фото или видео показывает картинку (до 220 px в высоту). На видео стоит кнопка ▶, клик открывает пост в Telegram. Если картинка не загрузилась, вместо неё остаётся бейдж.</li>
+    <li><b>C. Бейдж.</b> Иконка и подпись: «Фото», «Видео 0:24», «Альбом · 6», «Файл», «Опрос». В списке каналов у поста без текста тоже видна эта подпись, а не пустая строка.</li>
+    <li><b>D. Агент знает о медиа.</b> В промпт попадают строки вида <code>[время] [video 0:24] текст</code>. Посты, где есть только медиа, теперь тоже уходят агенту.</li>
+    <li><b>F. Прогресс.</b> «Загружаю @telegram (2/4)…», потом «Агент пишет выжимку… 0:37», и таймер тикает раз в секунду.</li>
+    <li><b>H. Отмена.</b> Пока агент пишет, есть кнопка «Отмена». Она убивает процесс агента, а прошлая выжимка остаётся. Статус показывает «Выжимка отменена» и кнопку «Повторить».</li>
+    <li><b>J. Причины.</b> Канал может быть «не найден или закрыт» (Telegram перенаправил с <code>/s/</code>), «нет связи» или «нет публичных постов». Если все каналы не найдены, ошибка теперь «Каналы не найдены…», а не «проверьте сеть».</li>
+    <li><b>K. Кнопки.</b> Под ошибками сети и агента есть «Повторить». Под «агент не найден», «каналы не найдены» и «канал не найден» стоит «Открыть настройки». Пока идёт обновление, кнопок нет.</li>
+  </ul>
+</div>
+
+<h2>Файлы</h2>
+<div class="card">
+  <ul>
+    <li><code>services/digest.mjs</code>: <code>parseMedia</code>, метки медиа в промпте, <code>redirect: "manual"</code> для распознавания закрытых каналов, <code>reason</code> у канала, события прогресса, метод <code>cancel</code>, а <code>runAgent</code> принимает <code>{ signal }</code>.</li>
+    <li><code>widgets/digest.js</code>, <code>digest.css</code>: превью, бейджи, блок ожидания с таймером, кнопки действий.</li>
+    <li><code>shared/icons.js</code>: иконки image, video, play, file, poll.</li>
+    <li><code>canvastty.plugin.json</code>: разрешение <code>network</code>, версия 1.1.0.</li>
+    <li><code>test/</code>: 6 новых тестов (медиа, причины, отмена, прогресс), фикстура с реальной разметкой фото.</li>
+  </ul>
+</div>
+
+<h2>Проверьте эти решения (я принял их сам)</h2>
+<div class="card check">
+  <ul>
+    <li><b>Разрешение <code>network</code>.</b> Без него хост CanvasTTY по CSP не пускает в виджет картинки с <code>https:</code>. Это разрешение открывает виджету и <code>connect-src https:</code>, то есть он сможет ходить в сеть. При установке пользователь увидит новое разрешение.</li>
+    <li><b>Версия 1.1.0</b>, чтобы установки подхватили обновление.</li>
+    <li><b>Посты, где только медиа, теперь вызывают агента.</b> Раньше агент для них не запускался. Теперь день, в который были одни фото, тоже потратит запуск агента.</li>
+    <li><b>Отмена во время загрузки каналов</b> срабатывает только тогда, когда дело дойдёт до агента. Кнопку показываю только на этапе агента.</li>
+    <li><b>Подсказка «посты сохранены…»</b> теперь показывается только для ошибки агента. Раньше она ошибочно появлялась и при «проверьте сеть».</li>
+    <li><b>Превью грузятся с CDN Telegram</b> (<code>cdn*.telesco.pe</code>) с <code>referrerPolicy="no-referrer"</code>. Ссылки на превью со временем протухают, и у старой выжимки вместо картинки останется бейдж.</li>
+    <li><b>Вид поста определяется по первому медиа-блоку.</b> Смешанный альбом (видео + фото) получит подпись «Альбом · N».</li>
+  </ul>
+</div>
+
+<h2>Что не проверено</h2>
+<div class="card">
+  <p>Вид в браузере. Песочница запрещает сокеты, поэтому не запустились ни локальный сервер, ни headless Chromium, а Chrome не открывает <code>file://</code>. Парсер я проверил на живых страницах @durov, @telegram и @bbcrussian, а редирект закрытого канала — живым запросом.</p>
+</div>
+</main>
+</body>
+</html>
